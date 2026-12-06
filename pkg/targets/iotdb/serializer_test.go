@@ -71,6 +71,7 @@ func TestIotdbFormat(t *testing.T) {
 }
 
 func TestSerialize_normal(t *testing.T) {
+	resetSerializerState()
 	cases := []struct {
 		description string
 		inputPoint  *data.Point
@@ -115,6 +116,7 @@ func TestSerialize_normal(t *testing.T) {
 }
 
 func TestSerialize_nonDefaultBasicPath(t *testing.T) {
+	resetSerializerState()
 	cases := []struct {
 		description    string
 		inputPoint     *data.Point
@@ -166,4 +168,60 @@ func TestSerialize_nonDefaultBasicPath(t *testing.T) {
 		})
 	}
 
+}
+
+func TestSerialize_IoT(t *testing.T) {
+	resetSerializerState()
+	ts := serialize.TestPointDefault().Timestamp()
+
+	makeIoTPoint := func(name interface{}, fleet interface{}, fuel interface{}, load interface{}, status interface{}) *data.Point {
+		p := data.NewPoint()
+		p.SetMeasurementName([]byte("diagnostics"))
+		p.SetTimestamp(ts)
+		p.AppendTag([]byte("name"), name)
+		p.AppendTag([]byte("fleet"), fleet)
+		p.AppendTag([]byte("load_capacity"), float32(2000))
+		p.AppendField([]byte("fuel_state"), fuel)
+		p.AppendField([]byte("current_load"), load)
+		p.AppendField([]byte("status"), status)
+		return p
+	}
+
+	ps := &Serializer{BasicPath: "root", BasicPathLevel: 0}
+
+	// First point has nil fleet tag and nil field -> emits partial tag line and empty field slot
+	b := new(bytes.Buffer)
+	err := ps.Serialize(makeIoTPoint("truck_0", nil, 0.8, nil, int64(1)), b)
+	require.NoError(t, err)
+	require.Equal(t,
+		"0,diagnostics,truck_0,tag,'name'='truck_0',load_capacity=2000\n1,diagnostics,truck_0,1451606400000,0.8,,1\n",
+		b.String(),
+	)
+
+	// Second point has complete tags -> emits complete tag line
+	b.Reset()
+	err = ps.Serialize(makeIoTPoint("truck_0", "East", 0.7, 1500.0, int64(0)), b)
+	require.NoError(t, err)
+	require.Equal(t,
+		"0,diagnostics,truck_0,tag,'name'='truck_0','fleet'='East',load_capacity=2000\n1,diagnostics,truck_0,1451606400000,0.7,1500,0\n",
+		b.String(),
+	)
+
+	// Third point has complete tags again -> no duplicate tag line
+	b.Reset()
+	err = ps.Serialize(makeIoTPoint("truck_0", "East", 0.6, 1500.0, nil), b)
+	require.NoError(t, err)
+	require.Equal(t,
+		"1,diagnostics,truck_0,1451606400000,0.6,1500,\n",
+		b.String(),
+	)
+
+	// Point with nil name tag -> no tag line, empty entity ID
+	b.Reset()
+	err = ps.Serialize(makeIoTPoint(nil, "East", 0.5, 1000.0, int64(2)), b)
+	require.NoError(t, err)
+	require.Equal(t,
+		"1,diagnostics,,1451606400000,0.5,1000,2\n",
+		b.String(),
+	)
 }

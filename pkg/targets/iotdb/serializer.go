@@ -18,34 +18,70 @@ type Serializer struct {
 
 const defaultBufSize = 4096
 
-var hostNameMap = make(map[string]bool)
+var (
+	hostNameMap    = make(map[string]bool)
+	completeTagMap = make(map[string]bool)
+)
+
+func resetSerializerState() {
+	hostNameMap = make(map[string]bool)
+	completeTagMap = make(map[string]bool)
+}
 
 func (s *Serializer) Serialize(p *data.Point, w io.Writer) error {
 	buf := make([]byte, 0, defaultBufSize)
 	hostname := "unknown"
-	for i, v := range p.TagValues() {
-		if keyStr := string(p.TagKeys()[i]); keyStr == "hostname" {
-			hostname = v.(string)
+	hasPrimaryKey := false
+	hasNilTag := false
+	tagKeys := p.TagKeys()
+	tagValues := p.TagValues()
+	for i, v := range tagValues {
+		if v == nil {
+			hasNilTag = true
+		}
+		if keyStr := string(tagKeys[i]); keyStr == "hostname" || keyStr == "name" {
+			hasPrimaryKey = true
+			if v != nil {
+				hostname = v.(string)
+			} else {
+				hostname = ""
+			}
 		}
 	}
 
-	exist, _ := hostNameMap[string(p.MeasurementName())+"."+hostname]
-	if !exist {
-		hostNameMap[string(p.MeasurementName())+"."+hostname] = true
-		buf = append(buf, []byte(fmt.Sprintf("0,%s,%s,tag", p.MeasurementName(), hostname))...)
-		for i, v := range p.TagValues() {
-			keyStr := p.TagKeys()[i]
-			valueInStrByte, datatype := IotdbFormat(v)
-			if datatype == client.TEXT {
-				tagStr := fmt.Sprintf(",'%s'='%s'", keyStr, string(valueInStrByte))
-				buf = append(buf, []byte(tagStr)...)
-			} else {
-				tagStr := fmt.Sprintf(",%s=", keyStr)
-				buf = append(buf, []byte(tagStr)...)
-				buf = append(buf, valueInStrByte...)
+	if !(hasPrimaryKey && hostname == "") {
+		entityKey := string(p.MeasurementName()) + "." + hostname
+		shouldEmitTags := false
+		if !hasNilTag {
+			if !completeTagMap[entityKey] {
+				shouldEmitTags = true
+				hostNameMap[entityKey] = true
+				completeTagMap[entityKey] = true
 			}
+		} else if !hostNameMap[entityKey] {
+			shouldEmitTags = true
+			hostNameMap[entityKey] = true
 		}
-		buf = append(buf, '\n')
+
+		if shouldEmitTags {
+			buf = append(buf, []byte(fmt.Sprintf("0,%s,%s,tag", p.MeasurementName(), hostname))...)
+			for i, v := range tagValues {
+				if v == nil {
+					continue
+				}
+				keyStr := tagKeys[i]
+				valueInStrByte, datatype := IotdbFormat(v)
+				if datatype == client.TEXT {
+					tagStr := fmt.Sprintf(",'%s'='%s'", keyStr, string(valueInStrByte))
+					buf = append(buf, []byte(tagStr)...)
+				} else {
+					tagStr := fmt.Sprintf(",%s=", keyStr)
+					buf = append(buf, []byte(tagStr)...)
+					buf = append(buf, valueInStrByte...)
+				}
+			}
+			buf = append(buf, '\n')
+		}
 	}
 
 	buf = append(buf, []byte(fmt.Sprintf("1,%s,%s,", modifyHostname(string(p.MeasurementName())), hostname))...)
@@ -105,7 +141,7 @@ func IotdbFormat(v interface{}) ([]byte, client.TSDataType) {
 	case string:
 		return []byte(v.(string)), client.TEXT
 	case nil:
-		return []byte(v.(string)), client.UNKNOWN
+		return []byte(""), client.UNKNOWN
 	default:
 		panic(fmt.Sprintf("unknown field type for %#v", v))
 	}

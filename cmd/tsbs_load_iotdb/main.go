@@ -7,21 +7,26 @@ package main
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/benchant/tsbs/internal/utils"
 	"github.com/benchant/tsbs/load"
 	"github.com/benchant/tsbs/pkg/targets"
 	"github.com/benchant/tsbs/pkg/targets/constants"
 	"github.com/benchant/tsbs/pkg/targets/initializers"
+	"github.com/benchant/tsbs/pkg/targets/iotdb"
 	"github.com/blagojts/viper"
 	"github.com/spf13/pflag"
 
 	"github.com/apache/iotdb-client-go/client"
+	v2client "github.com/apache/iotdb-client-go/v2/client"
 )
 
 // database option vars
 var (
 	clientConfig         client.Config
+	v2ClientConfig       v2client.Config
+	sqlDialect           string
 	timeoutInMs          int    // 0 for no timeout
 	recordsMaxRows       int    // max rows of records in 'InsertRecords'
 	loadToSCV            bool   // if true, do NOT insert into databases, but generate csv files instead.
@@ -33,6 +38,7 @@ var (
 	hashWorkers          bool
 	batchSize            uint
 	tabletSize           int
+	tableTabletSize      int
 )
 
 // Global vars
@@ -50,6 +56,9 @@ var fatal = log.Fatalf
 func init() {
 	target = initializers.GetTarget(constants.FormatIoTDB)
 	loaderConfig = load.BenchmarkRunnerConfig{}
+	pflag.CommandLine.SetNormalizeFunc(func(f *pflag.FlagSet, name string) pflag.NormalizedName {
+		return pflag.NormalizedName(strings.ReplaceAll(name, "_", "-"))
+	})
 	loaderConfig.AddToFlagSet(pflag.CommandLine)
 	target.TargetSpecificFlags("", pflag.CommandLine)
 	pflag.Parse()
@@ -65,8 +74,15 @@ func init() {
 
 	host := viper.GetString("host")
 	port := viper.GetString("port")
-	user := "root"
-	password := "root"
+	user := viper.GetString("user")
+	password := viper.GetString("password")
+	sqlDialect = strings.ToLower(viper.GetString("sql-dialect"))
+	if sqlDialect == "" {
+		sqlDialect = iotdb.SqlDialectTree
+	}
+	if sqlDialect != iotdb.SqlDialectTree && sqlDialect != iotdb.SqlDialectTable {
+		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))
+	}
 	timeoutInMs = viper.GetInt("timeout")
 	recordsMaxRows = viper.GetInt("records-max-rows")
 	loadToSCV = viper.GetBool("to-csv")
@@ -80,18 +96,34 @@ func init() {
 	tabletSize = viper.GetInt("tablet-size")
 	workers := viper.GetUint("workers")
 
+	if pflag.CommandLine.Changed("tablet-size") && tabletSize > 0 {
+		tableTabletSize = tabletSize
+	} else if batchSize > 0 {
+		tableTabletSize = int(batchSize)
+	} else {
+		tableTabletSize = 10000
+	}
+
 	timeoutStr := fmt.Sprintf("timeout for session opening check: %d ms", timeoutInMs)
 	if timeoutInMs <= 0 {
 		timeoutInMs = 0 // 0 for no timeout.
 		timeoutStr = "no timeout for session opening check"
 	}
-	log.Printf("tsbs_load_iotdb target: %s:%s, %s. Loading with %d workers.\n", host, port, timeoutStr, workers)
+	log.Printf("tsbs_load_iotdb target: %s:%s, sql-dialect: %s, db: %s, %s. Loading with %d workers.\n",
+		host, port, sqlDialect, loaderConfig.DBName, timeoutStr, workers)
 
 	clientConfig = client.Config{
 		Host:     host,
 		Port:     port,
 		UserName: user,
 		Password: password,
+	}
+	v2ClientConfig = v2client.Config{
+		Host:     host,
+		Port:     port,
+		UserName: user,
+		Password: password,
+		Database: loaderConfig.DBName,
 	}
 
 	loaderConfig.BatchSize = batchSize

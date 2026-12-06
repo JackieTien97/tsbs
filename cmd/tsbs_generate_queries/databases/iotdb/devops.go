@@ -100,17 +100,53 @@ func (d *Devops) getAggregatePaths(metrics, fromHosts []string) []string {
 	return aggregatePaths
 }
 
+func (d *Devops) getTableHostWhereWithHostnames(hostnames []string) string {
+	hostnameClauses := make([]string, len(hostnames))
+	for i, s := range hostnames {
+		hostnameClauses[i] = fmt.Sprintf("'%s'", s)
+	}
+	return fmt.Sprintf("hostname IN (%s)", strings.Join(hostnameClauses, ","))
+}
+
+func (d *Devops) getTableHostWhereString(nHosts int) string {
+	hostnames, err := d.GetRandomHosts(nHosts)
+	panicIfErr(err)
+	return d.getTableHostWhereWithHostnames(hostnames)
+}
+
+func (d *Devops) getTableSelectClausesAggMetrics(agg string, metrics []string) []string {
+	selectClauses := make([]string, len(metrics))
+	for i, m := range metrics {
+		selectClauses[i] = fmt.Sprintf("%[1]s(%[2]s) AS %[1]s_%[2]s", agg, m)
+	}
+	return selectClauses
+}
+
 // GroupByTime selects the MAX for numMetrics metrics under 'cpu',
 // per minute for nhosts hosts,
 func (d *Devops) GroupByTime(qi query.Query, nHosts, numMetrics int, timeRange time.Duration) {
 	interval := d.Interval.MustRandWindow(timeRange)
 	metrics, err := devops.GetCPUMetricsSlice(numMetrics)
 	panicIfErr(err)
-	iotHosts := d.getIotHostList(nHosts)
-	aggregatePaths := d.getAggregatePaths(metrics, iotHosts)
 
 	humanLabel := fmt.Sprintf("IoTDB %d cpu metric(s), random %4d hosts, random %s by 1m", numMetrics, nHosts, timeRange)
 	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
+
+	if d.IsTableModel() {
+		selectClauses := d.getTableSelectClausesAggMetrics("max", metrics)
+		sql := fmt.Sprintf(
+			"SELECT DATE_BIN(1m, time) AS minute, %s FROM cpu WHERE %s AND time >= %s AND time < %s GROUP BY 1 ORDER BY minute ASC",
+			strings.Join(selectClauses, ", "),
+			d.getTableHostWhereString(nHosts),
+			formatTableTime(interval.Start()),
+			formatTableTime(interval.End()),
+		)
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
+
+	iotHosts := d.getIotHostList(nHosts)
+	aggregatePaths := d.getAggregatePaths(metrics, iotHosts)
 
 	d.fillInAggregation(qi, humanLabel, humanDesc, aggregatePaths, interval.Start().UnixMilli(), interval.End().UnixMilli())
 }
@@ -120,10 +156,26 @@ func (d *Devops) GroupByTimeAndPrimaryTag(qi query.Query, numMetrics int) {
 	metrics, err := devops.GetCPUMetricsSlice(numMetrics)
 	panicIfErr(err)
 	interval := d.Interval.MustRandWindow(devops.DoubleGroupByDuration)
-	selectClause := d.getSelectClausesAggMetricsString("AVG", metrics)
 
 	humanLabel := devops.GetDoubleGroupByLabel("IoTDB", numMetrics)
 	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
+
+	if d.IsTableModel() {
+		selectClauses := make([]string, numMetrics)
+		for i, m := range metrics {
+			selectClauses[i] = fmt.Sprintf("avg(%s) AS mean_%s", m, m)
+		}
+		sql := fmt.Sprintf(
+			"SELECT DATE_BIN(1h, time) AS hour, hostname, %s FROM cpu WHERE time >= %s AND time < %s GROUP BY 1, 2 ORDER BY hour, hostname",
+			strings.Join(selectClauses, ", "),
+			formatTableTime(interval.Start()),
+			formatTableTime(interval.End()),
+		)
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
+
+	selectClause := d.getSelectClausesAggMetricsString("AVG", metrics)
 	sql := ""
 	sql = sql + fmt.Sprintf("SELECT %s", selectClause)
 	sql = sql + fmt.Sprintf(" FROM %s.cpu.*", d.BasicPath)
@@ -137,6 +189,20 @@ func (d *Devops) GroupByTimeAndPrimaryTag(qi query.Query, numMetrics int) {
 func (d *Devops) LastPointPerHost(qi query.Query) {
 	humanLabel := "IoTDB last row per host"
 	humanDesc := humanLabel + ": cpu"
+
+	if d.IsTableModel() {
+		metrics := devops.GetAllCPUMetrics()
+		lastClauses := make([]string, len(metrics))
+		for i, m := range metrics {
+			lastClauses[i] = fmt.Sprintf("last_by(%s, time) AS %s", m, m)
+		}
+		sql := fmt.Sprintf(
+			"SELECT hostname, last(time) AS last_time, %s FROM cpu GROUP BY hostname ORDER BY hostname",
+			strings.Join(lastClauses, ", "),
+		)
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
 
 	sql := fmt.Sprintf("SELECT LAST * FROM %s.cpu.*", d.BasicPath)
 
@@ -152,11 +218,26 @@ func (d *Devops) LastPointPerHost(qi query.Query) {
 // GROUP BY hour ORDER BY hour
 func (d *Devops) MaxAllCPU(qi query.Query, nHosts int, duration time.Duration) {
 	interval := d.Interval.MustRandWindow(duration)
-	fromHosts := d.getHostFromString(nHosts)
-	selectClause := d.getSelectClausesAggMetricsString("MAX_VALUE", devops.GetAllCPUMetrics())
 
 	humanLabel := devops.GetMaxAllLabel("IoTDB", nHosts)
 	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
+
+	if d.IsTableModel() {
+		selectClauses := d.getTableSelectClausesAggMetrics("max", devops.GetAllCPUMetrics())
+		sql := fmt.Sprintf(
+			"SELECT DATE_BIN(1h, time) AS hour, %s FROM cpu WHERE %s AND time >= %s AND time < %s GROUP BY 1 ORDER BY hour",
+			strings.Join(selectClauses, ", "),
+			d.getTableHostWhereString(nHosts),
+			formatTableTime(interval.Start()),
+			formatTableTime(interval.End()),
+		)
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
+
+	fromHosts := d.getHostFromString(nHosts)
+	selectClause := d.getSelectClausesAggMetricsString("MAX_VALUE", devops.GetAllCPUMetrics())
+
 	sql := ""
 	sql = sql + fmt.Sprintf("SELECT %s", selectClause)
 	sql = sql + fmt.Sprintf(" FROM %s", fromHosts)
@@ -174,6 +255,19 @@ func (d *Devops) MaxAllCPU(qi query.Query, nHosts int, duration time.Duration) {
 // LIMIT $LIMIT
 func (d *Devops) GroupByOrderByLimit(qi query.Query) {
 	interval := d.Interval.MustRandWindow(time.Hour)
+
+	humanLabel := "IoTDB max cpu over last 5 min-intervals (random end)"
+
+	if d.IsTableModel() {
+		sql := fmt.Sprintf(
+			"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < %s GROUP BY 1 ORDER BY minute DESC LIMIT 5",
+			formatTableTime(interval.End()),
+		)
+		humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.EndString())
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
+
 	selectClause := d.getSelectClausesAggMetricsString("MAX_VALUE", []string{"usage_user"})
 
 	sql := ""
@@ -189,7 +283,6 @@ func (d *Devops) GroupByOrderByLimit(qi query.Query) {
 		startTime.Format(iotdbTimeFmt), endTime.Format(iotdbTimeFmt), d.BasicPathLevel+1)
 	sql = sql + " ORDER BY TIME DESC LIMIT 5"
 
-	humanLabel := "IoTDB max cpu over last 5 min-intervals (random end)"
 	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
 
 	d.fillInQuery(qi, humanLabel, humanDesc, sql)
@@ -204,7 +297,32 @@ func (d *Devops) GroupByOrderByLimit(qi query.Query) {
 // AND time >= '$TIME_START' AND time < '$TIME_END'
 // AND (hostname = '$HOST' OR hostname = '$HOST2'...)
 func (d *Devops) HighCPUForHosts(qi query.Query, nHosts int) {
+	if d.IsTableModel() {
+		hostWhereClause := ""
+		if nHosts > 0 {
+			hostWhereClause = fmt.Sprintf(" AND %s", d.getTableHostWhereString(nHosts))
+		}
+		interval := d.Interval.MustRandWindow(devops.HighCPUDuration)
+
+		humanLabel, err := devops.GetHighCPULabel("IoTDB", nHosts)
+		panicIfErr(err)
+		humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
+
+		sql := fmt.Sprintf(
+			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= %s AND time < %s%s",
+			formatTableTime(interval.Start()),
+			formatTableTime(interval.End()),
+			hostWhereClause,
+		)
+		d.fillInQuery(qi, humanLabel, humanDesc, sql)
+		return
+	}
+
 	interval := d.Interval.MustRandWindow(devops.HighCPUDuration)
+
+	humanLabel, err := devops.GetHighCPULabel("IoTDB", nHosts)
+	panicIfErr(err)
+	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
 
 	var fromHosts string
 	if nHosts <= 0 {
@@ -212,10 +330,6 @@ func (d *Devops) HighCPUForHosts(qi query.Query, nHosts int) {
 	} else {
 		fromHosts = d.getHostFromString(nHosts)
 	}
-
-	humanLabel, err := devops.GetHighCPULabel("IoTDB", nHosts)
-	panicIfErr(err)
-	humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.StartString())
 
 	sql := "SELECT *"
 	sql = sql + fmt.Sprintf(" FROM %s", fromHosts)

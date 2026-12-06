@@ -16,14 +16,19 @@ USE_JSON=${USE_JSON:-false}
 USE_TAGS=${USE_TAGS:-true}
 USE_TIME_BUCKET=${USE_TIME_BUCKET:-true}
 MONGO_USE_NAIVE=${MONGO_USE_NAIVE:-true}
+SQL_DIALECT=${SQL_DIALECT:-"tree"}
 
 # Space-separated list of target DB formats to generate
 FORMATS=${FORMATS:-"timescaledb"}
 
+# What set of data to generate: devops (multiple data), cpu-only (cpu-usage data), iot (truck data)
+USE_CASE=${USE_CASE:-"cpu-only"}
+
 # All available for generation query types (sorted alphabetically)
-QUERY_TYPES_ALL="\
+QUERY_TYPES_DEVOPS_ALL="\
 cpu-max-all-1 \
 cpu-max-all-8 \
+cpu-max-all-32-24 \
 double-groupby-1 \
 double-groupby-5 \
 double-groupby-all \
@@ -37,6 +42,27 @@ single-groupby-1-8-1 \
 single-groupby-5-1-1 \
 single-groupby-5-1-12 \
 single-groupby-5-8-1"
+
+QUERY_TYPES_IOT_ALL="\
+avg-daily-driving-duration \
+avg-daily-driving-session \
+avg-load \
+avg-vs-projected-fuel-consumption \
+breakdown-frequency \
+daily-activity \
+high-load \
+last-loc \
+long-daily-sessions \
+long-driving-sessions \
+low-fuel \
+single-last-loc \
+stationary-trucks"
+
+if [[ "${USE_CASE}" == "iot" ]]; then
+    QUERY_TYPES_ALL="${QUERY_TYPES_IOT_ALL}"
+else
+    QUERY_TYPES_ALL="${QUERY_TYPES_DEVOPS_ALL}"
+fi
 
 # What query types to generate
 QUERY_TYPES=${QUERY_TYPES:-$QUERY_TYPES_ALL}
@@ -54,9 +80,6 @@ SEED=${SEED:-"123"}
 TS_START=${TS_START:-"2016-01-01T00:00:00Z"}
 TS_END=${TS_END:-"2016-01-04T00:00:01Z"}
 
-# What set of data to generate: devops (multiple data), cpu-only (cpu-usage data)
-USE_CASE=${USE_CASE:-"cpu-only"}
-
 # Ensure DATA DIR available
 mkdir -p ${BULK_DATA_DIR}
 chmod a+rwx ${BULK_DATA_DIR}
@@ -67,7 +90,11 @@ set -eo pipefail
 # Loop over all requested queries types and generate data
 for QUERY_TYPE in ${QUERY_TYPES}; do
     for FORMAT in ${FORMATS}; do
-        DATA_FILE_NAME="queries_${FORMAT}_${QUERY_TYPE}_${EXE_FILE_VERSION}_${QUERIES}_${SCALE}_${SEED}_${TS_START}_${TS_END}_${USE_CASE}.dat.gz"
+        DIALECT_SUFFIX=""
+        if [[ "${FORMAT}" == "iotdb" && "${SQL_DIALECT}" != "tree" ]]; then
+            DIALECT_SUFFIX="_${SQL_DIALECT}"
+        fi
+        DATA_FILE_NAME="queries_${FORMAT}${DIALECT_SUFFIX}_${QUERY_TYPE}_${EXE_FILE_VERSION}_${QUERIES}_${SCALE}_${SEED}_${TS_START}_${TS_END}_${USE_CASE}.dat.gz"
         if [ -f "${DATA_FILE_NAME}" ]; then
             echo "WARNING: file ${DATA_FILE_NAME} already exists, skip generating new data"
         else
@@ -92,11 +119,12 @@ for QUERY_TYPE in ${QUERY_TYPES}; do
                 --timescale-use-time-bucket=${USE_TIME_BUCKET} \
                 --clickhouse-use-tags=${USE_TAGS} \
                 --mongo-use-naive=${MONGO_USE_NAIVE} \
+                --sql-dialect=${SQL_DIALECT} \
             | gzip  > ${DATA_FILE_NAME}
 
             trap - EXIT
             # Make short symlink for convenience
-            SYMLINK_NAME="${FORMAT}-${QUERY_TYPE}-queries.gz"
+            SYMLINK_NAME="${FORMAT}${DIALECT_SUFFIX}-${QUERY_TYPE}-queries.gz"
 
             rm -f ${SYMLINK_NAME} 2> /dev/null
             ln -s ${DATA_FILE_NAME} ${SYMLINK_NAME}
