@@ -1,0 +1,99 @@
+#!/bin/bash
+
+# Exit immediately if a command exits with a non-zero status.
+set -e
+
+# Parse optional CLI arguments (e.g., -sql_dialect table / --sql-dialect table)
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -sql_dialect|--sql_dialect|--sql-dialect)
+            SQL_DIALECT="$2"
+            shift 2
+            ;;
+        -sql_dialect=*|--sql_dialect=*|--sql-dialect=*)
+            SQL_DIALECT="${1#*=}"
+            shift
+            ;;
+        *)
+            EXTRA_ARGS="${EXTRA_ARGS} $1"
+            shift
+            ;;
+    esac
+done
+
+# Ensure runner is available
+EXE_FILE_NAME=${EXE_FILE_NAME:-$(which tsbs_run_queries_iotdb)}
+if [[ -z "$EXE_FILE_NAME" ]]; then
+    echo "tsbs_run_queries_iotdb not available. It is not specified explicitly and not found in \$PATH"
+    exit 1
+fi
+
+# Queries folder
+BULK_DATA_DIR=${BULK_DATA_DIR:-"/tmp/bulk_queries"}
+
+# IoTDB connection parameters
+DATABASE_HOST=${DATABASE_HOST:-"localhost"}
+DATABASE_PORT=${DATABASE_PORT:-"6667"}
+DATABASE_USER=${DATABASE_USER:-"root"}
+DATABASE_PWD=${DATABASE_PWD:-"root"}
+DATABASE_NAME=${DATABASE_NAME:-"benchmark"}
+SQL_DIALECT=${SQL_DIALECT:-"tree"}
+SESSION_POOL_SIZE=${SESSION_POOL_SIZE:-"0"}
+PRINT_RESPONSES=${PRINT_RESPONSES:-"false"}
+
+# How many queries would be run
+MAX_QUERIES=${MAX_QUERIES:-"0"}
+
+# How many concurrent workers would run queries
+NUM_WORKERS=${NUM_WORKERS:-$(grep -c ^processor /proc/cpuinfo 2> /dev/null || echo 4)}
+
+FILE_PATTERN="${BULK_DATA_DIR}/queries_iotdb_*"
+if [[ "${SQL_DIALECT}" != "tree" ]]; then
+    FILE_PATTERN="${BULK_DATA_DIR}/queries_iotdb_${SQL_DIALECT}_*"
+fi
+
+MATCHED_FILES=0
+for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
+    if [ ! -f "${FULL_DATA_FILE_NAME}" ]; then
+        continue
+    fi
+
+    DATA_FILE_NAME=$(basename -- "${FULL_DATA_FILE_NAME}")
+    if [[ "${SQL_DIALECT}" == "tree" && "${DATA_FILE_NAME}" == queries_iotdb_table_* ]]; then
+        continue
+    fi
+
+    MATCHED_FILES=$((MATCHED_FILES + 1))
+    DIR=$(dirname "${FULL_DATA_FILE_NAME}")
+    EXTENSION="${DATA_FILE_NAME##*.}"
+    NO_EXT_DATA_FILE_NAME="${DATA_FILE_NAME%.*}"
+    OUT_FULL_FILE_NAME="${DIR}/result_${NO_EXT_DATA_FILE_NAME}.out"
+
+    if [ "${EXTENSION}" == "gz" ]; then
+        GUNZIP="gunzip"
+    else
+        GUNZIP="cat"
+    fi
+
+    echo "Running ${DATA_FILE_NAME} (sql-dialect=${SQL_DIALECT})"
+    cat ${FULL_DATA_FILE_NAME} \
+        | ${GUNZIP} \
+        | ${EXE_FILE_NAME} \
+            --host=${DATABASE_HOST} \
+            --port=${DATABASE_PORT} \
+            --user=${DATABASE_USER} \
+            --password=${DATABASE_PWD} \
+            --db-name=${DATABASE_NAME} \
+            --sql-dialect=${SQL_DIALECT} \
+            --session-pool-size=${SESSION_POOL_SIZE} \
+            --print-responses=${PRINT_RESPONSES} \
+            --max-queries=${MAX_QUERIES} \
+            --workers=${NUM_WORKERS} \
+            ${EXTRA_ARGS} \
+        | tee ${OUT_FULL_FILE_NAME}
+done
+
+if [ "${MATCHED_FILES}" -eq 0 ]; then
+    echo "No query files matched ${FILE_PATTERN} for sql-dialect=${SQL_DIALECT}" >&2
+    exit 1
+fi

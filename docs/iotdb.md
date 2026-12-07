@@ -119,4 +119,74 @@ The password for user connecting to IoTDB.
 
 #### `-use-groupby` (type: `bool`, default: `false`)
 
-Used to accelerate the query performance of `single-groupby-1-1-1`.
+Used to accelerate the query performance of `single-groupby-1-1-1` (tree model only).
+
+#### `-sql-dialect` (type: `string`, default: `tree`)
+
+Selects the IoTDB SQL dialect: `tree` (default, fully backwards compatible with existing tree model benchmarks) or `table` (IoTDB relational table model using `iotdb-client-go/v2`). Both `--sql-dialect` and `--sql_dialect` are accepted.
+
+#### `-timeout` (type: `int64`, default: `0`)
+
+Query timeout in milliseconds. Use `0` for no timeout.
+
+---
+
+## Table Model Support (`--sql-dialect table`)
+
+Apache IoTDB's relational table model is supported as an incremental extension without breaking any existing tree model workflows. Pass `--sql-dialect table` (or `--sql_dialect table`) to `tsbs_generate_queries`, `tsbs_load_iotdb`, and `tsbs_run_queries_iotdb`.
+
+### Table Schema Design
+
+Each TSBS measurement is mapped to a table inside the database specified by `--db-name` (default: `benchmark`):
+
+- **`devops` / `cpu-only` / `cpu-single`**:
+  - Tables: `cpu`, `diskio`, `disk`, `kernel`, `mem`, `net`, `nginx`, `postgresl`, `redis`
+  - Primary `TAG` column: `hostname STRING TAG`
+  - Static `ATTRIBUTE` columns: `region`, `datacenter`, `rack`, `os`, `arch`, `team`, `service`, `service_version`, `service_environment` (plus table-specific attributes such as `path`/`fstype` on `disk`, `serial` on `diskio`, `interface` on `net`, `port`/`server` on `nginx` and `redis`)
+  - `FIELD` columns: all measurement metrics (`INT64` / `DOUBLE`)
+- **`iot`**:
+  - Tables: `readings`, `diagnostics`
+  - Primary `TAG` column: `name STRING TAG`
+  - Static `ATTRIBUTE` columns (all `STRING ATTRIBUTE`): `fleet`, `driver`, `model`, `device_version`, `load_capacity`, `fuel_capacity`, `nominal_fuel_consumption` (numeric attributes are cast to `DOUBLE` only when used in arithmetic or numeric aggregations)
+  - `FIELD` columns:
+    - `readings`: `latitude`, `longitude`, `elevation`, `velocity`, `heading`, `grade`, `fuel_consumption` (`DOUBLE`)
+    - `diagnostics`: `fuel_state` (`DOUBLE`), `current_load` (`DOUBLE`), `status` (`INT64`)
+
+### Supported Query Scenarios (Aligned with TimescaleDB)
+
+- **`devops` / `cpu-only` (16 query types)**: `single-groupby-1-1-1`, `single-groupby-1-1-12`, `single-groupby-1-8-1`, `single-groupby-5-1-1`, `single-groupby-5-1-12`, `single-groupby-5-8-1`, `cpu-max-all-1`, `cpu-max-all-8`, `cpu-max-all-32-24`, `double-groupby-1`, `double-groupby-5`, `double-groupby-all`, `groupby-orderby-limit`, `high-cpu-1`, `high-cpu-all`, `lastpoint`.
+- **`iot` (13 query types)**: `last-loc`, `single-last-loc`, `low-fuel`, `high-load`, `stationary-trucks`, `long-driving-sessions`, `long-daily-sessions`, `avg-vs-projected-fuel-consumption`, `avg-daily-driving-duration`, `avg-daily-driving-session`, `avg-load`, `daily-activity`, `breakdown-frequency`.
+
+### Notes for Cross-Database Comparison & Tuning
+
+- **`breakdown-frequency` semantics**: IoTDB table model uses `CAST(count_if(status = 0) AS DOUBLE) / count(*) >= 0.5` to accurately measure 10-minute windows where at least 50% of readings have `status = 0`. Upstream TimescaleDB's TSBS SQL (`count(STATUS = 0) / count(*) >= 0.5`) has a known PostgreSQL quirk where `count(boolean)` counts all non-NULL rows (both `true` and `false`) and applies integer division; IoTDB's result matches the semantically corrected PostgreSQL SQL (`(count(*) FILTER (WHERE status = 0))::double precision / count(*) >= 0.5`).
+- **`avg-daily-driving-session` duration unit**: Because IoTDB table model does not support subtracting two `TIMESTAMP` values directly, `duration` is computed via `avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64))` and returned in **milliseconds** (`DOUBLE`), equivalent to TimescaleDB's `avg(age(stop, start))` interval converted to milliseconds.
+- **Table-mode `-tablet-size` default**: When `--sql-dialect=table` is used and `-tablet-size` is not explicitly set, `tsbs_load_iotdb` defaults the tablet flush size to `-batch-size` (default `10000`).
+
+### Example End-to-End Commands (Table Model)
+
+```bash
+# 1. Generate data (same format for tree & table models)
+./bin/tsbs_generate_data --use-case=devops --seed=123 --scale=100 \
+  --timestamp-start="2016-01-01T00:00:00Z" --timestamp-end="2016-01-04T00:00:00Z" \
+  --log-interval="10s" --format=iotdb --file=/tmp/iotdb_devops_data
+
+# 2. Load data into IoTDB table model
+./bin/tsbs_load_iotdb --host=127.0.0.1 --port=6667 --db-name=benchmark \
+  --sql-dialect=table --workers=4 --batch-size=10000 --file=/tmp/iotdb_devops_data
+
+# 3. Generate queries for table model
+./bin/tsbs_generate_queries --use-case=devops --seed=123 --scale=100 \
+  --timestamp-start="2016-01-01T00:00:00Z" --timestamp-end="2016-01-04T00:00:00Z" \
+  --queries=100 --query-type=single-groupby-1-1-1 --format=iotdb \
+  --sql-dialect=table --file=/tmp/iotdb_table_query
+
+# 4. Run queries against IoTDB table model
+./bin/tsbs_run_queries_iotdb --host=127.0.0.1 --port=6667 --db-name=benchmark \
+  --sql-dialect=table --workers=4 --file=/tmp/iotdb_table_query
+
+# Or run the full-cycle helper script:
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot
+```
+

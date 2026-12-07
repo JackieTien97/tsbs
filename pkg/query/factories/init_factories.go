@@ -44,6 +44,7 @@ func InitQueryFactories(config *config.QueryGeneratorConfig) map[string]interfac
 	factories[constants.FormatIoTDB] = &iotdb.BaseGenerator{
 		BasicPath:      "root",
 		BasicPathLevel: 0,
+		SqlDialect:     config.SqlDialect,
 	}
 	factories[constants.FormatKaiwuDB] = &kaiwudb.BaseGenerator{
 		CPUDBName:         config.DbName,

@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
-	"github.com/spf13/pflag"
+	"strings"
+
 	"github.com/benchant/tsbs/internal/utils"
 	"github.com/benchant/tsbs/pkg/data/usecases/common"
+	"github.com/spf13/pflag"
 )
 
 const ErrEmptyQueryType = "query type cannot be empty"
@@ -29,6 +31,7 @@ type QueryGeneratorConfig struct {
 
 	MongoUseNaive bool   `mapstructure:"mongo-use-naive"`
 	DbName        string `mapstructure:"db-name"`
+	SqlDialect    string `mapstructure:"sql-dialect"`
 }
 
 // Validate checks that the values of the QueryGeneratorConfig are reasonable.
@@ -40,6 +43,10 @@ func (c *QueryGeneratorConfig) Validate() error {
 
 	if c.QueryType == "" {
 		return fmt.Errorf(ErrEmptyQueryType)
+	}
+
+	if c.SqlDialect != "" && !strings.EqualFold(c.SqlDialect, "tree") && !strings.EqualFold(c.SqlDialect, "table") {
+		return fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", c.SqlDialect)
 	}
 
 	err = utils.ValidateGroups(c.InterleavedGroupID, c.InterleavedNumGroups)
@@ -63,4 +70,5 @@ func (c *QueryGeneratorConfig) AddToFlagSet(fs *pflag.FlagSet) {
 	fs.Bool("timescale-use-time-bucket", true, "TimescaleDB only: Use time bucket. Set to false to test on native PostgreSQL")
 
 	fs.String("db-name", "benchmark", "Specify database name. Timestream requires it in order to generate the queries")
+	fs.String("sql-dialect", "tree", "IoTDB only: SQL dialect to generate queries for ('tree' or 'table')")
 }

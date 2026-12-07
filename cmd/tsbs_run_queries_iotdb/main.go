@@ -9,15 +9,19 @@ import (
 
 	"github.com/benchant/tsbs/internal/utils"
 	"github.com/benchant/tsbs/pkg/query"
+	"github.com/benchant/tsbs/pkg/targets/iotdb"
 	"github.com/blagojts/viper"
 	"github.com/spf13/pflag"
 
 	"github.com/apache/iotdb-client-go/client"
+	v2client "github.com/apache/iotdb-client-go/v2/client"
 )
 
 // database option vars
 var (
 	clientConfig         client.Config
+	v2ClientConfig       v2client.Config
+	sqlDialect           string
 	timeoutInMs          int64 // 0 for no timeout
 	usingGroupByApi      bool  // if using group by api when executing query
 	singleDatabase       bool  // if using single database, e.g. only one database: root.db. root.db.cpu, root.db.mem belongs to this databse
@@ -27,13 +31,17 @@ var (
 
 // Global vars:
 var (
-	runner      *query.BenchmarkRunner
-	sessionPool client.SessionPool
+	runner           *query.BenchmarkRunner
+	sessionPool      client.SessionPool
+	tableSessionPool v2client.TableSessionPool
 )
 
 // Parse args:
 func init() {
 	var config query.BenchmarkRunnerConfig
+	pflag.CommandLine.SetNormalizeFunc(func(f *pflag.FlagSet, name string) pflag.NormalizedName {
+		return pflag.NormalizedName(strings.ReplaceAll(name, "_", "-"))
+	})
 	config.AddToFlagSet(pflag.CommandLine)
 
 	pflag.String("host", "localhost", "Hostname of IoTDB instance")
@@ -44,6 +52,8 @@ func init() {
 	pflag.Bool("single-database", false, "Whether to use single database")
 	pflag.Bool("aligned-timeseries", false, "Whether to use aligned time series")
 	pflag.Uint("session-pool-size", 0, "Session pool size")
+	pflag.String("sql-dialect", "tree", "IoTDB SQL dialect: 'tree' or 'table'")
+	pflag.Int64("timeout", 0, "Query timeout in millisecond. Use 0 for no timeout.")
 
 	pflag.Parse()
 
@@ -59,41 +69,78 @@ func init() {
 
 	host := viper.GetString("host")
 	port := viper.GetString("port")
-	user := "root"
-	password := "root"
+	user := viper.GetString("user")
+	password := viper.GetString("password")
 	workers := viper.GetUint("workers")
 	usingGroupByApi = viper.GetBool("use-groupby")
 	singleDatabase = viper.GetBool("single-database")
 	useAlignedTimeseries = viper.GetBool("aligned-timeseries")
 	sessionPoolSize = viper.GetInt("session-pool-size")
-	timeoutInMs = 0
+	timeoutInMs = viper.GetInt64("timeout")
+	sqlDialect = strings.ToLower(viper.GetString("sql-dialect"))
+	if sqlDialect == "" {
+		sqlDialect = iotdb.SqlDialectTree
+	}
+	if sqlDialect != iotdb.SqlDialectTree && sqlDialect != iotdb.SqlDialectTable {
+		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))
+	}
 
-	log.Printf("tsbs_run_queries_iotdb target: %s:%s. Loading with %d workers. session-pool-size: %d\n", host, port, workers, sessionPoolSize)
+	runner = query.NewBenchmarkRunner(config)
+
+	log.Printf("tsbs_run_queries_iotdb target: %s:%s, sql-dialect: %s, db: %s. Running with %d workers. session-pool-size: %d\n",
+		host, port, sqlDialect, runner.DatabaseName(), workers, sessionPoolSize)
 	if workers < 5 {
 		log.Println("Insertion throughput is strongly related to the number of threads. Use more workers for better performance.")
 	}
 
-	clientConfig = client.Config{
-		Host:     host,
-		Port:     port,
-		UserName: user,
-		Password: password,
-	}
-
-	if sessionPoolSize > 0 {
-		poolConfig := &client.PoolConfig{
+	if sqlDialect == iotdb.SqlDialectTable {
+		v2ClientConfig = v2client.Config{
+			Host:     host,
+			Port:     port,
+			UserName: user,
+			Password: password,
+			Database: runner.DatabaseName(),
+			TimeZone: "UTC",
+		}
+		if sessionPoolSize > 0 {
+			poolConfig := &v2client.PoolConfig{
+				Host:     host,
+				Port:     port,
+				UserName: user,
+				Password: password,
+				Database: runner.DatabaseName(),
+				TimeZone: "UTC",
+			}
+			tableSessionPool = v2client.NewTableSessionPool(poolConfig, sessionPoolSize, 60000, 60000, false)
+		}
+	} else {
+		clientConfig = client.Config{
 			Host:     host,
 			Port:     port,
 			UserName: user,
 			Password: password,
 		}
-		sessionPool = client.NewSessionPool(poolConfig, sessionPoolSize, 60000, 60000, false)
-	}
 
-	runner = query.NewBenchmarkRunner(config)
+		if sessionPoolSize > 0 {
+			poolConfig := &client.PoolConfig{
+				Host:     host,
+				Port:     port,
+				UserName: user,
+				Password: password,
+			}
+			sessionPool = client.NewSessionPool(poolConfig, sessionPoolSize, 60000, 60000, false)
+		}
+	}
 }
 
 func main() {
+	if sqlDialect == iotdb.SqlDialectTable {
+		if sessionPoolSize > 0 {
+			defer tableSessionPool.Close()
+		}
+		runner.Run(&query.IoTDBPool, newTableProcessor)
+		return
+	}
 	runner.Run(&query.IoTDBPool, newProcessor)
 }
 
