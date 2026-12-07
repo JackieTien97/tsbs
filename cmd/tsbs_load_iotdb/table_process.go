@@ -313,6 +313,9 @@ func (p *tableProcessor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount
 				}
 				tablet.RowSize++
 				if tablet.RowSize >= p.tabletSize {
+					if ft, ok := p.fullTablets[schema.TableName]; ok && ft.RowSize > 0 {
+						p.flushTablet(ft)
+					}
 					p.flushTablet(tablet)
 				}
 			}

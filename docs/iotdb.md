@@ -157,6 +157,12 @@ Each TSBS measurement is mapped to a table inside the database specified by `--d
 - **`devops` / `cpu-only` (16 query types)**: `single-groupby-1-1-1`, `single-groupby-1-1-12`, `single-groupby-1-8-1`, `single-groupby-5-1-1`, `single-groupby-5-1-12`, `single-groupby-5-8-1`, `cpu-max-all-1`, `cpu-max-all-8`, `cpu-max-all-32-24`, `double-groupby-1`, `double-groupby-5`, `double-groupby-all`, `groupby-orderby-limit`, `high-cpu-1`, `high-cpu-all`, `lastpoint`.
 - **`iot` (13 query types)**: `last-loc`, `single-last-loc`, `low-fuel`, `high-load`, `stationary-trucks`, `long-driving-sessions`, `long-daily-sessions`, `avg-vs-projected-fuel-consumption`, `avg-daily-driving-duration`, `avg-daily-driving-session`, `avg-load`, `daily-activity`, `breakdown-frequency`.
 
+### Notes for Cross-Database Comparison & Tuning
+
+- **`breakdown-frequency` semantics**: IoTDB table model uses `CAST(count_if(status = 0) AS DOUBLE) / count(*) >= 0.5` to accurately measure 10-minute windows where at least 50% of readings have `status = 0`. Upstream TimescaleDB's TSBS SQL (`count(STATUS = 0) / count(*) >= 0.5`) has a known PostgreSQL quirk where `count(boolean)` counts all non-NULL rows (both `true` and `false`) and applies integer division; IoTDB's result matches the semantically corrected PostgreSQL SQL (`(count(*) FILTER (WHERE status = 0))::double precision / count(*) >= 0.5`).
+- **`avg-daily-driving-session` duration unit**: Because IoTDB table model does not support subtracting two `TIMESTAMP` values directly, `duration` is computed via `avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64))` and returned in **milliseconds** (`DOUBLE`), equivalent to TimescaleDB's `avg(age(stop, start))` interval converted to milliseconds.
+- **Table-mode `-tablet-size` default**: When `--sql-dialect=table` is used and `-tablet-size` is not explicitly set, `tsbs_load_iotdb` defaults the tablet flush size to `-batch-size` (default `10000`).
+
 ### Example End-to-End Commands (Table Model)
 
 ```bash

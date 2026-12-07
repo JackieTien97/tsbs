@@ -13,16 +13,17 @@ type tableDBCreator struct {
 }
 
 func (d *tableDBCreator) Init() {
-	if !d.loadToSCV {
-		cfg := v2ClientConfig
-		cfg.Database = ""
-		var err error
-		d.session, err = v2client.NewTableSession(&cfg, false, timeoutInMs)
-		if err != nil {
-			errMsg := fmt.Sprintf("IoTDB table dbCreator init error, session is not open: %v\n", err)
-			errMsg = errMsg + fmt.Sprintf("timeout setting: %d ms", timeoutInMs)
-			fatal(errMsg)
-		}
+	if !loaderConfig.DoLoad || d.loadToSCV {
+		return
+	}
+	cfg := v2ClientConfig
+	cfg.Database = ""
+	var err error
+	d.session, err = v2client.NewTableSession(&cfg, false, timeoutInMs)
+	if err != nil {
+		errMsg := fmt.Sprintf("IoTDB table dbCreator init error, session is not open: %v\n", err)
+		errMsg = errMsg + fmt.Sprintf("timeout setting: %d ms", timeoutInMs)
+		fatal(errMsg)
 	}
 }
 

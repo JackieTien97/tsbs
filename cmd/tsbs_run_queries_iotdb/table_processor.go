@@ -20,8 +20,9 @@ func (p *tableProcessor) Init(workerNumber int) {
 	p.printResponses = runner.DoPrintResponses()
 
 	if sessionPoolSize <= 0 {
+		cfg := v2ClientConfig
 		var err error
-		p.session, err = v2client.NewTableSession(&v2ClientConfig, false, int(timeoutInMs))
+		p.session, err = v2client.NewTableSession(&cfg, false, int(timeoutInMs))
 		if err != nil {
 			errMsg := fmt.Sprintf("table query processor init error, session is not open: %v\n", err)
 			errMsg = errMsg + fmt.Sprintf("timeout setting: %d ms", timeoutInMs)

@@ -14,21 +14,21 @@ import (
 type Serializer struct {
 	BasicPath      string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
 	BasicPathLevel int32  // e.g. 0 for "root", 1 for "root.device"
+
+	hostNameMap    map[string]bool
+	completeTagMap map[string]bool
 }
 
 const defaultBufSize = 4096
 
-var (
-	hostNameMap    = make(map[string]bool)
-	completeTagMap = make(map[string]bool)
-)
-
-func resetSerializerState() {
-	hostNameMap = make(map[string]bool)
-	completeTagMap = make(map[string]bool)
-}
-
 func (s *Serializer) Serialize(p *data.Point, w io.Writer) error {
+	if s.hostNameMap == nil {
+		s.hostNameMap = make(map[string]bool)
+	}
+	if s.completeTagMap == nil {
+		s.completeTagMap = make(map[string]bool)
+	}
+
 	buf := make([]byte, 0, defaultBufSize)
 	hostname := "unknown"
 	hasPrimaryKey := false
@@ -53,14 +53,14 @@ func (s *Serializer) Serialize(p *data.Point, w io.Writer) error {
 		entityKey := string(p.MeasurementName()) + "." + hostname
 		shouldEmitTags := false
 		if !hasNilTag {
-			if !completeTagMap[entityKey] {
+			if !s.completeTagMap[entityKey] {
 				shouldEmitTags = true
-				hostNameMap[entityKey] = true
-				completeTagMap[entityKey] = true
+				s.hostNameMap[entityKey] = true
+				s.completeTagMap[entityKey] = true
 			}
-		} else if !hostNameMap[entityKey] {
+		} else if !s.hostNameMap[entityKey] {
 			shouldEmitTags = true
-			hostNameMap[entityKey] = true
+			s.hostNameMap[entityKey] = true
 		}
 
 		if shouldEmitTags {

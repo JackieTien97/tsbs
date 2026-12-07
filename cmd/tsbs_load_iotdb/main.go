@@ -86,6 +86,9 @@ func init() {
 	timeoutInMs = viper.GetInt("timeout")
 	recordsMaxRows = viper.GetInt("records-max-rows")
 	loadToSCV = viper.GetBool("to-csv")
+	if sqlDialect == iotdb.SqlDialectTable && loadToSCV {
+		fatal("invalid option: --to-csv is not supported with --sql-dialect=table")
+	}
 	csvFilepathPrefix = viper.GetString("csv-prefix")
 	useAlignedTimeseries = viper.GetBool("aligned-timeseries")
 	storeTags = viper.GetBool("store-tags")
@@ -124,6 +127,7 @@ func init() {
 		UserName: user,
 		Password: password,
 		Database: loaderConfig.DBName,
+		TimeZone: "UTC",
 	}
 
 	loaderConfig.BatchSize = batchSize

@@ -26,7 +26,6 @@ DATABASE_PORT=${DATABASE_PORT:-"6667"}
 DATABASE_USER=${DATABASE_USER:-"root"}
 DATABASE_PWD=${DATABASE_PWD:-"root"}
 DATABASE_NAME=${DATABASE_NAME:-"benchmark"}
-DATA_DIR=${DATA_DIR:-"/tmp/bulk_data_iotdb_${SQL_DIALECT}_${USE_CASE}"}
 BIN_DIR=${BIN_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/bin"}
 
 while [[ $# -gt 0 ]]; do
@@ -58,7 +57,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-DATA_DIR="/tmp/bulk_data_iotdb_${SQL_DIALECT}_${USE_CASE}"
+DATA_DIR=${DATA_DIR:-"/tmp/bulk_data_iotdb_${SQL_DIALECT}_${USE_CASE}"}
 mkdir -p "${DATA_DIR}"
 
 echo "=== Phase 1: Generating data (use-case=${USE_CASE}, scale=${SCALE}, dialect=${SQL_DIALECT}) ==="

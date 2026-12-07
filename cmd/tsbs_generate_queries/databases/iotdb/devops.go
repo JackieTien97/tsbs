@@ -191,14 +191,28 @@ func (d *Devops) LastPointPerHost(qi query.Query) {
 	humanDesc := humanLabel + ": cpu"
 
 	if d.IsTableModel() {
+		hostAttrs := []string{
+			"region",
+			"datacenter",
+			"rack",
+			"os",
+			"arch",
+			"team",
+			"service",
+			"service_version",
+			"service_environment",
+		}
 		metrics := devops.GetAllCPUMetrics()
 		lastClauses := make([]string, len(metrics))
 		for i, m := range metrics {
 			lastClauses[i] = fmt.Sprintf("last_by(%s, time) AS %s", m, m)
 		}
+		groupCols := "hostname, " + strings.Join(hostAttrs, ", ")
 		sql := fmt.Sprintf(
-			"SELECT hostname, last(time) AS last_time, %s FROM cpu GROUP BY hostname ORDER BY hostname",
+			"SELECT %s, last(time) AS last_time, %s FROM cpu GROUP BY %s ORDER BY hostname",
+			groupCols,
 			strings.Join(lastClauses, ", "),
+			groupCols,
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return

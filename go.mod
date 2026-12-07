@@ -2,7 +2,10 @@ module github.com/benchant/tsbs
 
 go 1.25
 
-godebug randseednop=0
+godebug (
+	randautoseed=0
+	randseednop=0
+)
 
 require (
 	github.com/HdrHistogram/hdrhistogram-go v1.0.0

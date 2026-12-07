@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/benchant/tsbs/internal/utils"
 	"github.com/benchant/tsbs/pkg/data/usecases/common"
 	"github.com/spf13/pflag"
@@ -43,7 +45,7 @@ func (c *QueryGeneratorConfig) Validate() error {
 		return fmt.Errorf(ErrEmptyQueryType)
 	}
 
-	if c.SqlDialect != "" && c.SqlDialect != "tree" && c.SqlDialect != "table" {
+	if c.SqlDialect != "" && !strings.EqualFold(c.SqlDialect, "tree") && !strings.EqualFold(c.SqlDialect, "table") {
 		return fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", c.SqlDialect)
 	}
 

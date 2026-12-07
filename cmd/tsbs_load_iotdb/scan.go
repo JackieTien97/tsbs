@@ -36,6 +36,7 @@ func (d *fileDataSource) NextItem() data.LoadedPoint {
 		if !ok && d.scanner.Err() == nil { // nothing scanned & no error = EOF
 			return data.LoadedPoint{}
 		} else if !ok {
+			fatal("scan error: %v", d.scanner.Err())
 			return data.LoadedPoint{}
 		}
 

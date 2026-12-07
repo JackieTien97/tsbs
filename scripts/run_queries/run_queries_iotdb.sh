@@ -52,13 +52,18 @@ if [[ "${SQL_DIALECT}" != "tree" ]]; then
     FILE_PATTERN="${BULK_DATA_DIR}/queries_iotdb_${SQL_DIALECT}_*"
 fi
 
+MATCHED_FILES=0
 for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
     if [ ! -f "${FULL_DATA_FILE_NAME}" ]; then
-        echo "No query files matched ${FILE_PATTERN}"
-        exit 1
+        continue
     fi
 
     DATA_FILE_NAME=$(basename -- "${FULL_DATA_FILE_NAME}")
+    if [[ "${SQL_DIALECT}" == "tree" && "${DATA_FILE_NAME}" == queries_iotdb_table_* ]]; then
+        continue
+    fi
+
+    MATCHED_FILES=$((MATCHED_FILES + 1))
     DIR=$(dirname "${FULL_DATA_FILE_NAME}")
     EXTENSION="${DATA_FILE_NAME##*.}"
     NO_EXT_DATA_FILE_NAME="${DATA_FILE_NAME%.*}"
@@ -87,3 +92,8 @@ for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
             ${EXTRA_ARGS} \
         | tee ${OUT_FULL_FILE_NAME}
 done
+
+if [ "${MATCHED_FILES}" -eq 0 ]; then
+    echo "No query files matched ${FILE_PATTERN} for sql-dialect=${SQL_DIALECT}" >&2
+    exit 1
+fi

@@ -100,9 +100,12 @@ func (p *processor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount, row
 					continue
 				}
 
+				dataTypes := iotdb.GlobalDataTypeMap[db]
+				if len(dataTypes) == 0 {
+					fatal("measurement %q is not supported in IoTDB tree model; use --sql-dialect=table", db)
+				}
 				rcds.deviceIds = append(rcds.deviceIds, fullDevice)
 				rcds.measurements = append(rcds.measurements, iotdb.GlobalMeasurementMap[db])
-				dataTypes := iotdb.GlobalDataTypeMap[db]
 				rcds.dataTypes = append(rcds.dataTypes, dataTypes)
 
 				timestamp, err := strconv.ParseInt(splits[0], 10, 64)
@@ -148,6 +151,9 @@ func (p *processor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount, row
 	for device, values := range batch.m {
 		db := strings.Split(device, ".")[0]
 		dataTypes := iotdb.GlobalDataTypeMap[db]
+		if len(dataTypes) == 0 {
+			fatal("measurement %q is not supported in IoTDB tree model; use --sql-dialect=table", db)
+		}
 
 		fullDevice := "root." + device
 		var tablet *client.Tablet

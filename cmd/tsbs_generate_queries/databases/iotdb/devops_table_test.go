@@ -61,7 +61,7 @@ func TestTableModelLastPointPerHost(t *testing.T) {
 	iq := q.(*query.IoTDB)
 
 	require.Equal(t,
-		"SELECT hostname, last(time) AS last_time, last_by(usage_user, time) AS usage_user, last_by(usage_system, time) AS usage_system, last_by(usage_idle, time) AS usage_idle, last_by(usage_nice, time) AS usage_nice, last_by(usage_iowait, time) AS usage_iowait, last_by(usage_irq, time) AS usage_irq, last_by(usage_softirq, time) AS usage_softirq, last_by(usage_steal, time) AS usage_steal, last_by(usage_guest, time) AS usage_guest, last_by(usage_guest_nice, time) AS usage_guest_nice FROM cpu GROUP BY hostname ORDER BY hostname",
+		"SELECT hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment, last(time) AS last_time, last_by(usage_user, time) AS usage_user, last_by(usage_system, time) AS usage_system, last_by(usage_idle, time) AS usage_idle, last_by(usage_nice, time) AS usage_nice, last_by(usage_iowait, time) AS usage_iowait, last_by(usage_irq, time) AS usage_irq, last_by(usage_softirq, time) AS usage_softirq, last_by(usage_steal, time) AS usage_steal, last_by(usage_guest, time) AS usage_guest, last_by(usage_guest_nice, time) AS usage_guest_nice FROM cpu GROUP BY hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment ORDER BY hostname",
 		string(iq.SqlQuery),
 	)
 }

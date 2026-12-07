@@ -100,6 +100,7 @@ func init() {
 			UserName: user,
 			Password: password,
 			Database: runner.DatabaseName(),
+			TimeZone: "UTC",
 		}
 		if sessionPoolSize > 0 {
 			poolConfig := &v2client.PoolConfig{
@@ -108,6 +109,7 @@ func init() {
 				UserName: user,
 				Password: password,
 				Database: runner.DatabaseName(),
+				TimeZone: "UTC",
 			}
 			tableSessionPool = v2client.NewTableSessionPool(poolConfig, sessionPoolSize, 60000, 60000, false)
 		}

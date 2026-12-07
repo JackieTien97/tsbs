@@ -71,7 +71,6 @@ func TestIotdbFormat(t *testing.T) {
 }
 
 func TestSerialize_normal(t *testing.T) {
-	resetSerializerState()
 	cases := []struct {
 		description string
 		inputPoint  *data.Point
@@ -98,12 +97,12 @@ func TestSerialize_normal(t *testing.T) {
 			expected:    "0,cpu,unknown,tag\n1,cpu,unknown,1451606400000,38.24311829\n",
 		},
 	}
+	ps := &Serializer{
+		BasicPath:      "root",
+		BasicPathLevel: 0,
+	}
 	for _, c := range cases {
 		t.Run(c.description, func(t *testing.T) {
-			ps := &Serializer{
-				BasicPath:      "root",
-				BasicPathLevel: 0,
-			}
 			b := new(bytes.Buffer)
 			err := ps.Serialize(c.inputPoint, b)
 			require.NoError(t, err)
@@ -116,7 +115,6 @@ func TestSerialize_normal(t *testing.T) {
 }
 
 func TestSerialize_nonDefaultBasicPath(t *testing.T) {
-	resetSerializerState()
 	cases := []struct {
 		description    string
 		inputPoint     *data.Point
@@ -153,12 +151,11 @@ func TestSerialize_nonDefaultBasicPath(t *testing.T) {
 			expected:       "0,cpu,unknown,tag\n1,cpu,unknown,1451606400000,38.24311829\n",
 		},
 	}
+	ps := &Serializer{}
 	for _, c := range cases {
 		t.Run(c.description, func(t *testing.T) {
-			ps := &Serializer{
-				BasicPath:      c.BasicPath,
-				BasicPathLevel: c.BasicPathLevel,
-			}
+			ps.BasicPath = c.BasicPath
+			ps.BasicPathLevel = c.BasicPathLevel
 			b := new(bytes.Buffer)
 			err := ps.Serialize(c.inputPoint, b)
 			require.NoError(t, err)
@@ -171,7 +168,6 @@ func TestSerialize_nonDefaultBasicPath(t *testing.T) {
 }
 
 func TestSerialize_IoT(t *testing.T) {
-	resetSerializerState()
 	ts := serialize.TestPointDefault().Timestamp()
 
 	makeIoTPoint := func(name interface{}, fleet interface{}, fuel interface{}, load interface{}, status interface{}) *data.Point {
