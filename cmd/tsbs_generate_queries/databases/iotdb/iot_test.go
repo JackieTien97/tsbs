@@ -80,7 +80,7 @@ func TestIoTTableQueries(t *testing.T) {
 		q := g.GenerateEmptyQuery()
 		g.StationaryTrucks(q)
 		sql := string(q.(*query.IoTDB).SqlQuery)
-		require.Contains(t, sql, "SELECT name, driver FROM readings WHERE time >= ")
+		require.Contains(t, sql, "SELECT name, driver FROM readings WHERE time >= 2016-01-02T17:46:22.646325489+00:00 AND time < 2016-01-02T17:56:22.646325489+00:00")
 		require.Contains(t, sql, "HAVING avg(velocity) < 1")
 	})
 
@@ -89,6 +89,7 @@ func TestIoTTableQueries(t *testing.T) {
 		q := g.GenerateEmptyQuery()
 		g.TrucksWithLongDrivingSessions(q)
 		sql := string(q.(*query.IoTDB).SqlQuery)
+		require.Contains(t, sql, "time >= 2016-01-02T02:16:22.646325489+00:00 AND time < 2016-01-02T06:16:22.646325489+00:00")
 		require.Contains(t, sql, "DATE_BIN(10m, time) AS ten_minutes")
 		require.Contains(t, sql, "HAVING count(ten_minutes) > 22")
 	})
@@ -98,6 +99,7 @@ func TestIoTTableQueries(t *testing.T) {
 		q := g.GenerateEmptyQuery()
 		g.TrucksWithLongDailySessions(q)
 		sql := string(q.(*query.IoTDB).SqlQuery)
+		require.Contains(t, sql, "time >= 2016-01-01T18:16:22.646325489+00:00 AND time < 2016-01-02T18:16:22.646325489+00:00")
 		require.Contains(t, sql, "DATE_BIN(10m, time) AS ten_minutes")
 		require.Contains(t, sql, "HAVING count(ten_minutes) > 60")
 	})
@@ -130,7 +132,7 @@ func TestIoTTableQueries(t *testing.T) {
 		require.Contains(t, sql, "WITH driver_status AS")
 		require.Contains(t, sql, "lag(driving) OVER (PARTITION BY name ORDER BY ten_minutes)")
 		require.Contains(t, sql, "lead(ten_minutes) OVER (PARTITION BY name ORDER BY ten_minutes)")
-		require.Contains(t, sql, "avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) AS duration")
+		require.Contains(t, sql, "avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) / 1000000.0 AS duration")
 	})
 
 	t.Run("AvgLoad", func(t *testing.T) {

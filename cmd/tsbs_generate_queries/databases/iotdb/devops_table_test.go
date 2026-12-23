@@ -10,6 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestTableTimePreservesNanosecondsInUTC(t *testing.T) {
+	start := time.Date(2016, 1, 1, 8, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	require.Equal(t, "2016-01-01T00:00:00.000000000+00:00", formatTableTime(start))
+	require.Equal(t, "2016-01-01T00:00:00.000000001+00:00", formatTableTime(start.Add(time.Nanosecond)))
+}
+
 func TestTableModelGroupByTime(t *testing.T) {
 	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
@@ -27,7 +33,7 @@ func TestTableModelGroupByTime(t *testing.T) {
 	require.Equal(t, int64(0), iq.EndTime)
 	require.Empty(t, iq.AggregatePaths)
 	require.Contains(t, string(iq.SqlQuery), "SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user, max(usage_system) AS max_usage_system FROM cpu WHERE hostname IN (")
-	require.Contains(t, string(iq.SqlQuery), "+00:00 AND time < ")
+	require.Contains(t, string(iq.SqlQuery), "time >= 1970-01-01T00:16:22.646325489+00:00 AND time < 1970-01-01T01:16:22.646325489+00:00")
 	require.Contains(t, string(iq.SqlQuery), "GROUP BY 1 ORDER BY minute ASC")
 }
 
@@ -45,7 +51,7 @@ func TestTableModelGroupByTimeAndPrimaryTag(t *testing.T) {
 	iq := q.(*query.IoTDB)
 
 	require.Equal(t,
-		"SELECT DATE_BIN(1h, time) AS hour, hostname, avg(usage_user) AS mean_usage_user, avg(usage_system) AS mean_usage_system, avg(usage_idle) AS mean_usage_idle, avg(usage_nice) AS mean_usage_nice, avg(usage_iowait) AS mean_usage_iowait FROM cpu WHERE time >= 1970-01-01T00:16:22.646+00:00 AND time < 1970-01-01T12:16:22.646+00:00 GROUP BY 1, 2 ORDER BY hour, hostname",
+		"SELECT DATE_BIN(1h, time) AS hour, hostname, avg(usage_user) AS mean_usage_user, avg(usage_system) AS mean_usage_system, avg(usage_idle) AS mean_usage_idle, avg(usage_nice) AS mean_usage_nice, avg(usage_iowait) AS mean_usage_iowait FROM cpu WHERE time >= 1970-01-01T00:16:22.646325489+00:00 AND time < 1970-01-01T12:16:22.646325489+00:00 GROUP BY 1, 2 ORDER BY hour, hostname",
 		string(iq.SqlQuery),
 	)
 }
@@ -80,7 +86,7 @@ func TestTableModelMaxAllCPU(t *testing.T) {
 	iq := q.(*query.IoTDB)
 
 	require.Equal(t,
-		"SELECT DATE_BIN(1h, time) AS hour, max(usage_user) AS max_usage_user, max(usage_system) AS max_usage_system, max(usage_idle) AS max_usage_idle, max(usage_nice) AS max_usage_nice, max(usage_iowait) AS max_usage_iowait, max(usage_irq) AS max_usage_irq, max(usage_softirq) AS max_usage_softirq, max(usage_steal) AS max_usage_steal, max(usage_guest) AS max_usage_guest, max(usage_guest_nice) AS max_usage_guest_nice FROM cpu WHERE hostname IN ('host_9') AND time >= 1970-01-01T02:16:22.646+00:00 AND time < 1970-01-01T10:16:22.646+00:00 GROUP BY 1 ORDER BY hour",
+		"SELECT DATE_BIN(1h, time) AS hour, max(usage_user) AS max_usage_user, max(usage_system) AS max_usage_system, max(usage_idle) AS max_usage_idle, max(usage_nice) AS max_usage_nice, max(usage_iowait) AS max_usage_iowait, max(usage_irq) AS max_usage_irq, max(usage_softirq) AS max_usage_softirq, max(usage_steal) AS max_usage_steal, max(usage_guest) AS max_usage_guest, max(usage_guest_nice) AS max_usage_guest_nice FROM cpu WHERE hostname IN ('host_9') AND time >= 1970-01-01T02:16:22.646325489+00:00 AND time < 1970-01-01T10:16:22.646325489+00:00 GROUP BY 1 ORDER BY hour",
 		string(iq.SqlQuery),
 	)
 }
@@ -99,7 +105,7 @@ func TestTableModelGroupByOrderByLimit(t *testing.T) {
 	iq := q.(*query.IoTDB)
 
 	require.Equal(t,
-		"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < 1970-01-01T01:16:22.646+00:00 GROUP BY 1 ORDER BY minute DESC LIMIT 5",
+		"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < 1970-01-01T01:16:22.646325489+00:00 GROUP BY 1 ORDER BY minute DESC LIMIT 5",
 		string(iq.SqlQuery),
 	)
 }
@@ -118,7 +124,7 @@ func TestTableModelHighCPUForHosts(t *testing.T) {
 		dp.HighCPUForHosts(q, 0)
 		iq := q.(*query.IoTDB)
 		require.Equal(t,
-			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= 1970-01-01T00:16:22.646+00:00 AND time < 1970-01-01T12:16:22.646+00:00",
+			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= 1970-01-01T00:16:22.646325489+00:00 AND time < 1970-01-01T12:16:22.646325489+00:00",
 			string(iq.SqlQuery),
 		)
 	})
@@ -132,7 +138,7 @@ func TestTableModelHighCPUForHosts(t *testing.T) {
 		dp.HighCPUForHosts(q, 1)
 		iq := q.(*query.IoTDB)
 		require.Equal(t,
-			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= 1970-01-01T00:54:10.138+00:00 AND time < 1970-01-01T12:54:10.138+00:00 AND hostname IN ('host_5')",
+			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= 1970-01-01T00:54:10.138978746+00:00 AND time < 1970-01-01T12:54:10.138978746+00:00 AND hostname IN ('host_5')",
 			string(iq.SqlQuery),
 		)
 	})

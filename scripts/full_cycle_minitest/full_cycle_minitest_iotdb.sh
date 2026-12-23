@@ -63,6 +63,7 @@ mkdir -p "${DATA_DIR}"
 echo "=== Phase 1: Generating data (use-case=${USE_CASE}, scale=${SCALE}, dialect=${SQL_DIALECT}) ==="
 "${BIN_DIR}/tsbs_generate_data" \
     --format iotdb \
+    --sql-dialect "${SQL_DIALECT}" \
     --use-case "${USE_CASE}" \
     --scale "${SCALE}" \
     --seed "${SEED}" \

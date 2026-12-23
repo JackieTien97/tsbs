@@ -183,14 +183,14 @@ func TestSerialize_IoT(t *testing.T) {
 		return p
 	}
 
-	ps := &Serializer{BasicPath: "root", BasicPathLevel: 0}
+	ps := &Serializer{TableModel: true}
 
 	// First point has nil fleet tag and nil field -> emits partial tag line and empty field slot
 	b := new(bytes.Buffer)
 	err := ps.Serialize(makeIoTPoint("truck_0", nil, 0.8, nil, int64(1)), b)
 	require.NoError(t, err)
 	require.Equal(t,
-		"0,diagnostics,truck_0,tag,'name'='truck_0',load_capacity=2000\n1,diagnostics,truck_0,1451606400000,0.8,,1\n",
+		"0,diagnostics,truck_0,tag,'name'='truck_0',load_capacity=2000\n1,diagnostics,truck_0,1451606400000000000,0.8,,1\n",
 		b.String(),
 	)
 
@@ -199,7 +199,7 @@ func TestSerialize_IoT(t *testing.T) {
 	err = ps.Serialize(makeIoTPoint("truck_0", "East", 0.7, 1500.0, int64(0)), b)
 	require.NoError(t, err)
 	require.Equal(t,
-		"0,diagnostics,truck_0,tag,'name'='truck_0','fleet'='East',load_capacity=2000\n1,diagnostics,truck_0,1451606400000,0.7,1500,0\n",
+		"0,diagnostics,truck_0,tag,'name'='truck_0','fleet'='East',load_capacity=2000\n1,diagnostics,truck_0,1451606400000000000,0.7,1500,0\n",
 		b.String(),
 	)
 
@@ -208,7 +208,7 @@ func TestSerialize_IoT(t *testing.T) {
 	err = ps.Serialize(makeIoTPoint("truck_0", "East", 0.6, 1500.0, nil), b)
 	require.NoError(t, err)
 	require.Equal(t,
-		"1,diagnostics,truck_0,1451606400000,0.6,1500,\n",
+		"1,diagnostics,truck_0,1451606400000000000,0.6,1500,\n",
 		b.String(),
 	)
 
@@ -217,7 +217,7 @@ func TestSerialize_IoT(t *testing.T) {
 	err = ps.Serialize(makeIoTPoint(nil, "East", 0.5, 1000.0, int64(2)), b)
 	require.NoError(t, err)
 	require.Equal(t,
-		"1,diagnostics,,1451606400000,0.5,1000,2\n",
+		"1,diagnostics,,1451606400000000000,0.5,1000,2\n",
 		b.String(),
 	)
 }

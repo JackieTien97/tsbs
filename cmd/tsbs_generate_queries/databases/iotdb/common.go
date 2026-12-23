@@ -13,7 +13,7 @@ import (
 
 const (
 	iotdbTimeFmt      = "2006-01-02 15:04:05"
-	iotdbTableTimeFmt = "2006-01-02T15:04:05.000-07:00"
+	iotdbTableTimeFmt = "2006-01-02T15:04:05.000000000-07:00"
 )
 
 // BaseGenerator contains settings specific for IoTDB

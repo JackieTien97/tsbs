@@ -3,20 +3,26 @@ package main
 import (
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	v2client "github.com/apache/iotdb-client-go/v2/client"
 	"github.com/benchant/tsbs/pkg/query"
+	"github.com/benchant/tsbs/pkg/targets/iotdb"
 )
 
 type tableProcessor struct {
+	setup          *sync.Once
 	session        v2client.ITableSession
 	printResponses bool
 }
 
-func newTableProcessor() query.Processor { return &tableProcessor{} }
+func tableProcessorFactory() query.ProcessorCreate {
+	var setup sync.Once
+	return func() query.Processor { return &tableProcessor{setup: &setup} }
+}
 
-func (p *tableProcessor) Init(workerNumber int) {
+func (p *tableProcessor) Init(_ int) {
 	p.printResponses = runner.DoPrintResponses()
 
 	if sessionPoolSize <= 0 {
@@ -28,23 +34,26 @@ func (p *tableProcessor) Init(workerNumber int) {
 			errMsg = errMsg + fmt.Sprintf("timeout setting: %d ms", timeoutInMs)
 			log.Fatal(errMsg)
 		}
-		if workerNumber == 0 {
-			if err := p.session.ExecuteNonQueryStatement("FLUSH"); err != nil {
-				log.Printf("table flush warning: %v\n", err)
-			}
-		}
-	} else {
-		if workerNumber == 0 {
-			session, err := tableSessionPool.GetSession()
+	}
+
+	// All workers wait for the precision check before running any queries.
+	p.setup.Do(func() {
+		session := p.session
+		if sessionPoolSize > 0 {
+			var err error
+			session, err = tableSessionPool.GetSession()
 			if err != nil {
 				log.Fatalf("table sessionPool GetSession error: %v\n", err)
 			}
-			if err := session.ExecuteNonQueryStatement("FLUSH"); err != nil {
-				log.Printf("table flush warning: %v\n", err)
-			}
-			_ = session.Close()
+			defer session.Close()
 		}
-	}
+		if err := iotdb.CheckTableTimestampPrecision(session, timeoutInMs); err != nil {
+			log.Fatalf("IoTDB table precision check failed: %v", err)
+		}
+		if err := session.ExecuteNonQueryStatement("FLUSH"); err != nil {
+			log.Printf("table flush warning: %v\n", err)
+		}
+	})
 }
 
 func (p *tableProcessor) ProcessQuery(q query.Query, _ bool) ([]*query.Stat, error) {

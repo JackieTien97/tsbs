@@ -157,6 +157,7 @@ GROUP BY fleet, name, driver`
 }
 
 // AvgDailyDrivingSession finds the average driving session without stopping per driver per day.
+// CAST(timestamp AS INT64) returns nanoseconds. Report the mean duration in milliseconds.
 func (i *IoT) AvgDailyDrivingSession(qi query.Query) {
 	sql := `WITH driver_status AS (
 SELECT name, DATE_BIN(10m, time) AS ten_minutes, avg(velocity) > 5 AS driving
@@ -171,7 +172,7 @@ FROM driver_status
 ) x
 WHERE x.driving <> x.prev_driving
 )
-SELECT name, DATE_BIN(24h, start_time) AS day, avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) AS duration
+SELECT name, DATE_BIN(24h, start_time) AS day, avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) / 1000000.0 AS duration
 FROM driver_status_change
 WHERE driving = true
 GROUP BY name, 2

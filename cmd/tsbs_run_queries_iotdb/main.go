@@ -138,7 +138,7 @@ func main() {
 		if sessionPoolSize > 0 {
 			defer tableSessionPool.Close()
 		}
-		runner.Run(&query.IoTDBPool, newTableProcessor)
+		runner.Run(&query.IoTDBPool, tableProcessorFactory())
 		return
 	}
 	runner.Run(&query.IoTDBPool, newProcessor)

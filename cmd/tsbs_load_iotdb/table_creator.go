@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	v2client "github.com/apache/iotdb-client-go/v2/client"
+	"github.com/benchant/tsbs/pkg/targets/iotdb"
 )
 
 type tableDBCreator struct {
@@ -24,6 +25,12 @@ func (d *tableDBCreator) Init() {
 		errMsg := fmt.Sprintf("IoTDB table dbCreator init error, session is not open: %v\n", err)
 		errMsg = errMsg + fmt.Sprintf("timeout setting: %d ms", timeoutInMs)
 		fatal(errMsg)
+		return
+	}
+	// Check before the loader can drop an existing database.
+	if err := iotdb.CheckTableTimestampPrecision(d.session, int64(timeoutInMs)); err != nil {
+		d.Close()
+		fatal("IoTDB table precision check failed: %v", err)
 	}
 }
 

@@ -26,7 +26,12 @@ if [[ -z "$EXE_FILE_NAME" ]]; then
 fi
 
 # Load parameters - common
-DATA_FILE_NAME=${DATA_FILE_NAME:-iotdb-data.gz}
+SQL_DIALECT=${SQL_DIALECT:-tree}
+if [[ "${SQL_DIALECT}" == [Tt][Aa][Bb][Ll][Ee] ]]; then
+    DATA_FILE_NAME=${DATA_FILE_NAME:-iotdb_table-data.gz}
+else
+    DATA_FILE_NAME=${DATA_FILE_NAME:-iotdb-data.gz}
+fi
 DATABASE_USER=${DATABASE_USER:-root}
 DATABASE_PWD=${DATABASE_PWD:-root}
 DATABASE_NAME=${DATABASE_NAME:-benchmark}
@@ -34,7 +39,6 @@ DATABASE_HOST=${DATABASE_HOST:-localhost}
 DATABASE_PORT=${DATABASE_PORT:-6667}
 
 # Load parameters - IoTDB specific
-SQL_DIALECT=${SQL_DIALECT:-tree}
 ALIGNED_TIMESERIES=${ALIGNED_TIMESERIES:-true}
 STORE_TAGS=${STORE_TAGS:-true}
 HASH_WORKERS=${HASH_WORKERS:-false}

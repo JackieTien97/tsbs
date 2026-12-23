@@ -12,6 +12,7 @@ BULK_DATA_DIR=${BULK_DATA_DIR:-"/tmp/bulk_data"}
 
 # Space-separated list of target DB formats to generate
 FORMATS=${FORMATS:-"timescaledb"}
+SQL_DIALECT=${SQL_DIALECT:-"tree"}
 
 # Number of hosts to generate data about
 SCALE=${SCALE:-"4000"}
@@ -41,7 +42,17 @@ set -eo pipefail
 
 # Loop over all requested target formats and generate data
 for FORMAT in ${FORMATS}; do
-    DATA_FILE_NAME="data_${FORMAT}_${USE_CASE}_${SCALE}_${TS_START}_${TS_END}_${LOG_INTERVAL}_${SEED}.dat.gz"
+    FILE_PREFIX="${FORMAT}"
+    FORMAT_ARGS=()
+    if [[ "${FORMAT}" == "iotdb" ]]; then
+        FORMAT_ARGS+=(--sql-dialect="${SQL_DIALECT}")
+        case "${SQL_DIALECT}" in
+            [Tt][Aa][Bb][Ll][Ee]) FILE_PREFIX="iotdb_table" ;;
+            [Tt][Rr][Ee][Ee]) ;;
+            *) echo "Invalid IoTDB SQL_DIALECT: ${SQL_DIALECT}" >&2; exit 1 ;;
+        esac
+    fi
+    DATA_FILE_NAME="data_${FILE_PREFIX}_${USE_CASE}_${SCALE}_${TS_START}_${TS_END}_${LOG_INTERVAL}_${SEED}.dat.gz"
     if [ -f "${DATA_FILE_NAME}" ]; then
         echo "WARNING: file ${DATA_FILE_NAME} already exists, skip generating new data"
     else
@@ -54,6 +65,7 @@ for FORMAT in ${FORMATS}; do
         echo "Generating ${DATA_FILE_NAME}:"
         ${EXE_FILE_NAME} \
             --format ${FORMAT} \
+            "${FORMAT_ARGS[@]}" \
             --use-case ${USE_CASE} \
             --scale ${SCALE} \
             --timestamp-start ${TS_START} \
@@ -65,7 +77,7 @@ for FORMAT in ${FORMATS}; do
 
         trap - EXIT
         # Make short symlink for convenience
-        SYMLINK_NAME="${FORMAT}-data.gz"
+        SYMLINK_NAME="${FILE_PREFIX}-data.gz"
 
         rm -f ${SYMLINK_NAME} 2> /dev/null
         ln -s ${DATA_FILE_NAME} ${SYMLINK_NAME}

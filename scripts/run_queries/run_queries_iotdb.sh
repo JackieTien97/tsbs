@@ -91,6 +91,13 @@ for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
             --workers=${NUM_WORKERS} \
             ${EXTRA_ARGS} \
         | tee ${OUT_FULL_FILE_NAME}
+
+    # A successful tee can mask a failed table precision check. Check the
+    # runner itself since --max-queries may stop the upstream readers early.
+    runner_status=${PIPESTATUS[2]}
+    if [[ "${SQL_DIALECT}" != "tree" && "${runner_status}" -ne 0 ]]; then
+        exit "${runner_status}"
+    fi
 done
 
 if [ "${MATCHED_FILES}" -eq 0 ]; then

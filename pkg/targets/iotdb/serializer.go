@@ -14,6 +14,7 @@ import (
 type Serializer struct {
 	BasicPath      string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
 	BasicPathLevel int32  // e.g. 0 for "root", 1 for "root.device"
+	TableModel     bool   // Table timestamps are nanoseconds. Tree timestamps remain milliseconds.
 
 	hostNameMap    map[string]bool
 	completeTagMap map[string]bool
@@ -85,7 +86,11 @@ func (s *Serializer) Serialize(p *data.Point, w io.Writer) error {
 	}
 
 	buf = append(buf, []byte(fmt.Sprintf("1,%s,%s,", modifyHostname(string(p.MeasurementName())), hostname))...)
-	buf = append(buf, []byte(fmt.Sprintf("%d", p.Timestamp().UTC().UnixMilli()))...)
+	if s.TableModel {
+		buf = strconv.AppendInt(buf, p.Timestamp().UnixNano(), 10)
+	} else {
+		buf = strconv.AppendInt(buf, p.Timestamp().UnixMilli(), 10)
+	}
 
 	fieldValues := p.FieldValues()
 	for _, v := range fieldValues {
