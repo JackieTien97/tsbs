@@ -66,38 +66,67 @@ func TestTableModelGroupByTime(t *testing.T) {
 }
 
 func TestTableModelGroupByTimeAndPrimaryTag(t *testing.T) {
-	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(devops.DoubleGroupByDuration).Add(time.Hour)
-	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
-	qg, err := base.NewDevops(start, end, 10)
-	require.NoError(t, err)
-	dp := qg.(*Devops)
 
-	q := dp.GenerateEmptyQuery()
-	dp.GroupByTimeAndPrimaryTag(q, 5)
-	iq := q.(*query.IoTDB)
+	const baseSQL = "SELECT DATE_BIN(1h, time) AS hour, hostname, avg(usage_user) AS mean_usage_user, avg(usage_system) AS mean_usage_system, avg(usage_idle) AS mean_usage_idle, avg(usage_nice) AS mean_usage_nice, avg(usage_iowait) AS mean_usage_iowait FROM cpu WHERE time >= 1970-01-01T00:16:22.646325489+00:00 AND time < 1970-01-01T12:16:22.646325489+00:00 GROUP BY 1, 2 "
 
-	require.Equal(t,
-		"SELECT DATE_BIN(1h, time) AS hour, hostname, avg(usage_user) AS mean_usage_user, avg(usage_system) AS mean_usage_system, avg(usage_idle) AS mean_usage_idle, avg(usage_nice) AS mean_usage_nice, avg(usage_iowait) AS mean_usage_iowait FROM cpu WHERE time >= 1970-01-01T00:16:22.646325489+00:00 AND time < 1970-01-01T12:16:22.646325489+00:00 GROUP BY 1, 2 ORDER BY hour, hostname",
-		string(iq.SqlQuery),
-	)
+	for _, tc := range []struct {
+		name                string
+		sameWithTimescaleDB bool
+		expectedOrderBy     string
+	}{
+		{"default", false, "ORDER BY hostname, hour"},
+		{"same-with-timescaledb", true, "ORDER BY hour, hostname"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rand.Seed(123)
+			base := BaseGenerator{
+				SqlDialect:          "table",
+				TimestampPrecision:  "ns",
+				SameWithTimescaleDB: tc.sameWithTimescaleDB,
+			}
+			qg, err := base.NewDevops(start, end, 10)
+			require.NoError(t, err)
+			dp := qg.(*Devops)
+
+			q := dp.GenerateEmptyQuery()
+			dp.GroupByTimeAndPrimaryTag(q, 5)
+			iq := q.(*query.IoTDB)
+
+			require.Equal(t, baseSQL+tc.expectedOrderBy, string(iq.SqlQuery))
+		})
+	}
 }
 
 func TestTableModelLastPointPerHost(t *testing.T) {
-	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
-	qg, err := base.NewDevops(time.Now(), time.Now(), 10)
-	require.NoError(t, err)
-	dp := qg.(*Devops)
+	const baseSQL = "SELECT hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment, last(time) AS last_time, last_by(usage_user, time) AS usage_user, last_by(usage_system, time) AS usage_system, last_by(usage_idle, time) AS usage_idle, last_by(usage_nice, time) AS usage_nice, last_by(usage_iowait, time) AS usage_iowait, last_by(usage_irq, time) AS usage_irq, last_by(usage_softirq, time) AS usage_softirq, last_by(usage_steal, time) AS usage_steal, last_by(usage_guest, time) AS usage_guest, last_by(usage_guest_nice, time) AS usage_guest_nice FROM cpu GROUP BY hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment"
 
-	q := dp.GenerateEmptyQuery()
-	dp.LastPointPerHost(q)
-	iq := q.(*query.IoTDB)
+	for _, tc := range []struct {
+		name                string
+		sameWithTimescaleDB bool
+		expectedSuffix      string
+	}{
+		{"default", false, ""},
+		{"same-with-timescaledb", true, " ORDER BY hostname"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := BaseGenerator{
+				SqlDialect:          "table",
+				TimestampPrecision:  "ns",
+				SameWithTimescaleDB: tc.sameWithTimescaleDB,
+			}
+			qg, err := base.NewDevops(time.Now(), time.Now(), 10)
+			require.NoError(t, err)
+			dp := qg.(*Devops)
 
-	require.Equal(t,
-		"SELECT hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment, last(time) AS last_time, last_by(usage_user, time) AS usage_user, last_by(usage_system, time) AS usage_system, last_by(usage_idle, time) AS usage_idle, last_by(usage_nice, time) AS usage_nice, last_by(usage_iowait, time) AS usage_iowait, last_by(usage_irq, time) AS usage_irq, last_by(usage_softirq, time) AS usage_softirq, last_by(usage_steal, time) AS usage_steal, last_by(usage_guest, time) AS usage_guest, last_by(usage_guest_nice, time) AS usage_guest_nice FROM cpu GROUP BY hostname, region, datacenter, rack, os, arch, team, service, service_version, service_environment ORDER BY hostname",
-		string(iq.SqlQuery),
-	)
+			q := dp.GenerateEmptyQuery()
+			dp.LastPointPerHost(q)
+			iq := q.(*query.IoTDB)
+
+			require.Equal(t, baseSQL+tc.expectedSuffix, string(iq.SqlQuery))
+		})
+	}
 }
 
 func TestTableModelMaxAllCPU(t *testing.T) {

@@ -134,6 +134,14 @@ func TestIoTTableQueries(t *testing.T) {
 		require.Contains(t, sql, "lag(driving) OVER (PARTITION BY name ORDER BY ten_minutes)")
 		require.Contains(t, sql, "lead(ten_minutes) OVER (PARTITION BY name ORDER BY ten_minutes)")
 		require.Contains(t, sql, "avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) / 1000.0 AS duration")
+		require.NotContains(t, sql, "ORDER BY name, 2")
+
+		strictBase := BaseGenerator{SqlDialect: "table", TimestampPrecision: "us", SameWithTimescaleDB: true}
+		strictGen, err := strictBase.NewIoT(start, end, 10)
+		require.NoError(t, err)
+		sq := strictGen.GenerateEmptyQuery()
+		strictGen.(*IoT).AvgDailyDrivingSession(sq)
+		require.Contains(t, string(sq.(*query.IoTDB).SqlQuery), "GROUP BY name, 2\nORDER BY name, 2")
 	})
 
 	t.Run("AvgLoad", func(t *testing.T) {
@@ -152,6 +160,14 @@ func TestIoTTableQueries(t *testing.T) {
 		sql := string(q.(*query.IoTDB).SqlQuery)
 		require.Contains(t, sql, "sum(ten_mins_per_day) / 144 AS daily_activity")
 		require.Contains(t, sql, "HAVING avg(status) < 1")
+		require.NotContains(t, sql, "ORDER BY day")
+
+		strictBase := BaseGenerator{SqlDialect: "table", TimestampPrecision: "us", SameWithTimescaleDB: true}
+		strictGen, err := strictBase.NewIoT(start, end, 10)
+		require.NoError(t, err)
+		sq := strictGen.GenerateEmptyQuery()
+		strictGen.(*IoT).DailyTruckActivity(sq)
+		require.Contains(t, string(sq.(*query.IoTDB).SqlQuery), "GROUP BY fleet, model, day\nORDER BY day")
 	})
 
 	t.Run("TruckBreakdownFrequency", func(t *testing.T) {

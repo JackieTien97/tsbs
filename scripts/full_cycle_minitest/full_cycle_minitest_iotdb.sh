@@ -26,6 +26,7 @@ DATABASE_PORT=${DATABASE_PORT:-"6667"}
 DATABASE_USER=${DATABASE_USER:-"root"}
 DATABASE_PWD=${DATABASE_PWD:-"root"}
 DATABASE_NAME=${DATABASE_NAME:-"benchmark"}
+SAME_WITH_TIMESCALEDB=${SAME_WITH_TIMESCALEDB:-"false"}
 BIN_DIR=${BIN_DIR:-"$(cd "$(dirname "$0")/../.." && pwd)/bin"}
 
 while [[ $# -gt 0 ]]; do
@@ -44,6 +45,14 @@ while [[ $# -gt 0 ]]; do
             ;;
         -timestamp_precision=*|--timestamp_precision=*|--timestamp-precision=*)
             TIMESTAMP_PRECISION="${1#*=}"
+            shift
+            ;;
+        -same_with_timescaledb|--same_with_timescaledb|--same-with-timescaledb)
+            SAME_WITH_TIMESCALEDB="true"
+            shift
+            ;;
+        -same_with_timescaledb=*|--same_with_timescaledb=*|--same-with-timescaledb=*)
+            SAME_WITH_TIMESCALEDB="${1#*=}"
             shift
             ;;
         -use_case|--use_case|--use-case)
@@ -147,6 +156,7 @@ for qt in "${QUERY_TYPES[@]}"; do
     "${BIN_DIR}/tsbs_generate_queries" \
         --format iotdb \
         "${IOTDB_FLAGS[@]}" \
+        --same-with-timescaledb="${SAME_WITH_TIMESCALEDB}" \
         --use-case "${USE_CASE}" \
         --scale "${SCALE}" \
         --seed "${SEED}" \

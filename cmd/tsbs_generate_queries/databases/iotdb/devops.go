@@ -165,11 +165,16 @@ func (d *Devops) GroupByTimeAndPrimaryTag(qi query.Query, numMetrics int) {
 		for i, m := range metrics {
 			selectClauses[i] = fmt.Sprintf("avg(%s) AS mean_%s", m, m)
 		}
+		orderBy := "ORDER BY hostname, hour"
+		if d.SameWithTimescaleDB {
+			orderBy = "ORDER BY hour, hostname"
+		}
 		sql := fmt.Sprintf(
-			"SELECT DATE_BIN(1h, time) AS hour, hostname, %s FROM cpu WHERE time >= %s AND time < %s GROUP BY 1, 2 ORDER BY hour, hostname",
+			"SELECT DATE_BIN(1h, time) AS hour, hostname, %s FROM cpu WHERE time >= %s AND time < %s GROUP BY 1, 2 %s",
 			strings.Join(selectClauses, ", "),
 			d.formatTableBound(interval.Start()),
 			d.formatTableBound(interval.End()),
+			orderBy,
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return
@@ -208,11 +213,16 @@ func (d *Devops) LastPointPerHost(qi query.Query) {
 			lastClauses[i] = fmt.Sprintf("last_by(%s, time) AS %s", m, m)
 		}
 		groupCols := "hostname, " + strings.Join(hostAttrs, ", ")
+		orderBy := ""
+		if d.SameWithTimescaleDB {
+			orderBy = " ORDER BY hostname"
+		}
 		sql := fmt.Sprintf(
-			"SELECT %s, last(time) AS last_time, %s FROM cpu GROUP BY %s ORDER BY hostname",
+			"SELECT %s, last(time) AS last_time, %s FROM cpu GROUP BY %s%s",
 			groupCols,
 			strings.Join(lastClauses, ", "),
 			groupCols,
+			orderBy,
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return

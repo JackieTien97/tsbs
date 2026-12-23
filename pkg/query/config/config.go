@@ -28,8 +28,9 @@ type QueryGeneratorConfig struct {
 
 	ClickhouseUseTags bool `mapstructure:"clickhouse-use-tags"`
 
-	MongoUseNaive bool   `mapstructure:"mongo-use-naive"`
-	DbName        string `mapstructure:"db-name"`
+	MongoUseNaive       bool   `mapstructure:"mongo-use-naive"`
+	SameWithTimescaleDB bool   `mapstructure:"same-with-timescaledb"`
+	DbName              string `mapstructure:"db-name"`
 }
 
 // Validate checks that the values of the QueryGeneratorConfig are reasonable.
@@ -62,6 +63,7 @@ func (c *QueryGeneratorConfig) AddToFlagSet(fs *pflag.FlagSet) {
 	fs.Bool("timescale-use-json", false, "TimescaleDB only: Use separate JSON tags table when querying")
 	fs.Bool("timescale-use-tags", true, "TimescaleDB only: Use separate tags table when querying")
 	fs.Bool("timescale-use-time-bucket", true, "TimescaleDB only: Use time bucket. Set to false to test on native PostgreSQL")
+	fs.Bool("same-with-timescaledb", false, "IoTDB table model only: Generate SQL matching TimescaleDB result ordering (e.g. ORDER BY hour, hostname)")
 
 	fs.String("db-name", "benchmark", "Specify database name. Timestream requires it in order to generate the queries")
 }

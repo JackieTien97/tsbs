@@ -163,6 +163,10 @@ func (i *IoT) AvgDailyDrivingSession(qi query.Query) {
 	if ticksPerMs := time.Millisecond / i.TimestampPrecision.Duration(); ticksPerMs > 1 {
 		duration += fmt.Sprintf(" / %d.0", ticksPerMs)
 	}
+	orderBy := ""
+	if i.SameWithTimescaleDB {
+		orderBy = "\nORDER BY name, 2"
+	}
 	sql := fmt.Sprintf(`WITH driver_status AS (
 SELECT name, DATE_BIN(10m, time) AS ten_minutes, avg(velocity) > 5 AS driving
 FROM readings
@@ -179,8 +183,7 @@ WHERE x.driving <> x.prev_driving
 SELECT name, DATE_BIN(24h, start_time) AS day, %s AS duration
 FROM driver_status_change
 WHERE driving = true
-GROUP BY name, 2
-ORDER BY name, 2`, duration)
+GROUP BY name, 2%s`, duration, orderBy)
 
 	humanLabel := "IoTDB average driver driving session without stopping per day"
 	humanDesc := humanLabel
@@ -205,7 +208,11 @@ GROUP BY fleet, model, load_capacity`
 
 // DailyTruckActivity returns the fraction of a day trucks have been active per day per fleet per model.
 func (i *IoT) DailyTruckActivity(qi query.Query) {
-	sql := `SELECT fleet, model, day, sum(ten_mins_per_day) / 144 AS daily_activity
+	orderBy := ""
+	if i.SameWithTimescaleDB {
+		orderBy = "\nORDER BY day"
+	}
+	sql := fmt.Sprintf(`SELECT fleet, model, day, sum(ten_mins_per_day) / 144 AS daily_activity
 FROM (
 SELECT DATE_BIN(24h, time) AS day, DATE_BIN(10m, time) AS ten_minutes, name, fleet, model, count(*) AS ten_mins_per_day
 FROM diagnostics
@@ -213,8 +220,7 @@ WHERE name IS NOT NULL
 GROUP BY 1, 2, name, fleet, model
 HAVING avg(status) < 1
 )
-GROUP BY fleet, model, day
-ORDER BY day`
+GROUP BY fleet, model, day%s`, orderBy)
 
 	humanLabel := "IoTDB daily truck activity per fleet per model"
 	humanDesc := humanLabel

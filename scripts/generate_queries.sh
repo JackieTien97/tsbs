@@ -16,6 +16,7 @@ USE_JSON=${USE_JSON:-false}
 USE_TAGS=${USE_TAGS:-true}
 USE_TIME_BUCKET=${USE_TIME_BUCKET:-true}
 MONGO_USE_NAIVE=${MONGO_USE_NAIVE:-true}
+SAME_WITH_TIMESCALEDB=${SAME_WITH_TIMESCALEDB:-false}
 
 # Space-separated list of target DB formats to generate
 FORMATS=${FORMATS:-"timescaledb"}
@@ -124,6 +125,7 @@ for QUERY_TYPE in ${QUERY_TYPES}; do
                 --timescale-use-time-bucket=${USE_TIME_BUCKET} \
                 --clickhouse-use-tags=${USE_TAGS} \
                 --mongo-use-naive=${MONGO_USE_NAIVE} \
+                --same-with-timescaledb=${SAME_WITH_TIMESCALEDB} \
                 "${FORMAT_ARGS[@]}" \
             | gzip  > ${DATA_FILE_NAME}
 
