@@ -48,7 +48,7 @@ func (q *IoTDB) SetID(id uint64) {
 // String produces a debug-ready description of a Query.
 func (q *IoTDB) String() string {
 	return fmt.Sprintf(
-		"HumanLabel: %s, HumanDescription: %s, StartTime: %s, EndTime: %s, SqlQuery: %s",
+		"HumanLabel: %s, HumanDescription: %s, StartTime: %d, EndTime: %d, SqlQuery: %s",
 		q.HumanLabel, q.HumanDescription, q.StartTime, q.EndTime, q.SqlQuery,
 	)
 }

@@ -3,12 +3,14 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"math"
+
 	"github.com/apache/iotdb-client-go/client"
 	"github.com/benchant/tsbs/load"
 	"github.com/benchant/tsbs/pkg/data"
 	"github.com/benchant/tsbs/pkg/targets"
+	"github.com/benchant/tsbs/pkg/targets/iotdb"
 	"github.com/spaolacci/murmur3"
-	"math"
 )
 
 func newBenchmark(clientConfig client.Config, loaderConfig load.BenchmarkRunnerConfig) targets.Benchmark {
@@ -17,6 +19,9 @@ func newBenchmark(clientConfig client.Config, loaderConfig load.BenchmarkRunnerC
 		loaderConfig:   loaderConfig,
 		recordsMaxRows: recordsMaxRows,
 		tabletSize:     tabletSize,
+		sqlDialect:     sqlDialect,
+		tagStore:       newEntityTagStore(),
+		tableState:     newSharedTableState(),
 	}
 }
 
@@ -25,6 +30,9 @@ type iotdbBenchmark struct {
 	loaderConfig   load.BenchmarkRunnerConfig
 	recordsMaxRows int
 	tabletSize     int
+	sqlDialect     string
+	tagStore       *entityTagStore
+	tableState     *sharedTableState
 }
 
 type iotdbIndexer struct {
@@ -73,7 +81,13 @@ func (i *iotdbIndexer) GetIndex(item data.LoadedPoint) uint {
 }
 
 func (b *iotdbBenchmark) GetDataSource() targets.DataSource {
-	return &fileDataSource{scanner: bufio.NewScanner(load.GetBufferedReader(b.loaderConfig.FileName))}
+	scanner := bufio.NewScanner(load.GetBufferedReader(b.loaderConfig.FileName))
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	return &fileDataSource{
+		scanner:    scanner,
+		sqlDialect: b.sqlDialect,
+		tagStore:   b.tagStore,
+	}
 }
 
 func (b *iotdbBenchmark) GetBatchFactory() targets.BatchFactory {
@@ -81,6 +95,16 @@ func (b *iotdbBenchmark) GetBatchFactory() targets.BatchFactory {
 }
 
 func (b *iotdbBenchmark) GetProcessor() targets.Processor {
+	if b.sqlDialect == iotdb.SqlDialectTable {
+		return &tableProcessor{
+			dbName:     b.loaderConfig.DBName,
+			tabletSize: tableTabletSize,
+			loadToSCV:  loadToSCV,
+			storeTags:  storeTags,
+			tagStore:   b.tagStore,
+			tableState: b.tableState,
+		}
+	}
 	return &processor{
 		recordsMaxRows:       b.recordsMaxRows,
 		tabletSize:           tabletSize,
@@ -92,6 +116,11 @@ func (b *iotdbBenchmark) GetProcessor() targets.Processor {
 }
 
 func (b *iotdbBenchmark) GetDBCreator() targets.DBCreator {
+	if b.sqlDialect == iotdb.SqlDialectTable {
+		return &tableDBCreator{
+			loadToSCV: loadToSCV,
+		}
+	}
 	return &dbCreator{
 		loadToSCV: loadToSCV,
 	}

@@ -1,19 +1,49 @@
 package iotdb
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/uses/devops"
+	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/uses/iot"
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/utils"
 	"github.com/benchant/tsbs/pkg/query"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 )
 
 const iotdbTimeFmt = "2006-01-02 15:04:05"
 
 // BaseGenerator contains settings specific for IoTDB
 type BaseGenerator struct {
-	BasicPath      string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
-	BasicPathLevel int32  // e.g. 0 for "root", 1 for "root.device"
+	BasicPath           string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
+	BasicPathLevel      int32  // e.g. 0 for "root", 1 for "root.device"
+	SqlDialect          string // "tree" (default) or "table"
+	TimestampPrecision  precision.Unit
+	SameWithTimescaleDB bool // when true, keep exact TimescaleDB result ordering in table-model SQL
+}
+
+// IsTableModel returns true when generating queries for IoTDB's relational table model.
+func (g *BaseGenerator) IsTableModel() bool {
+	return strings.EqualFold(g.SqlDialect, "table")
+}
+
+// formatTableBound preserves both >= start and < end on discrete timestamps.
+// If a boundary falls between two ticks, the next tick is the first one >= it.
+func (g *BaseGenerator) formatTableBound(t time.Time) string {
+	t = t.UTC()
+	unit := g.TimestampPrecision.Duration()
+	if remainder := time.Duration(t.Nanosecond()) % unit; remainder != 0 {
+		t = t.Add(unit - remainder)
+	}
+	switch unit {
+	case time.Nanosecond:
+		return t.Format("2006-01-02T15:04:05.000000000-07:00")
+	case time.Microsecond:
+		return t.Format("2006-01-02T15:04:05.000000-07:00")
+	default:
+		return t.Format("2006-01-02T15:04:05.000-07:00")
+	}
 }
 
 // GenerateEmptyQuery returns an empty query.IoTDB.
@@ -55,4 +85,19 @@ func (g *BaseGenerator) NewDevops(start, end time.Time, scale int) (utils.QueryG
 	}
 
 	return d, nil
+}
+
+// NewIoT creates a new iot use case query generator (supported in IoTDB table model).
+func (g *BaseGenerator) NewIoT(start, end time.Time, scale int) (utils.QueryGenerator, error) {
+	if !g.IsTableModel() {
+		return nil, fmt.Errorf("use case 'iot' is only supported for IoTDB table model (specify --sql-dialect table)")
+	}
+	core, err := iot.NewCore(start, end, scale)
+	if err != nil {
+		return nil, err
+	}
+	return &IoT{
+		BaseGenerator: g,
+		Core:          core,
+	}, nil
 }

@@ -25,38 +25,57 @@ type iotdbBatch struct {
 }
 
 type fileDataSource struct {
-	scanner *bufio.Scanner
+	scanner    *bufio.Scanner
+	sqlDialect string
+	tagStore   *entityTagStore
 }
 
 func (d *fileDataSource) NextItem() data.LoadedPoint {
-	ok := d.scanner.Scan()
-	if !ok && d.scanner.Err() == nil { // nothing scanned & no error = EOF
-		return data.LoadedPoint{}
-	} else if !ok {
-		return data.LoadedPoint{}
-	}
+	for {
+		ok := d.scanner.Scan()
+		if !ok && d.scanner.Err() == nil { // nothing scanned & no error = EOF
+			return data.LoadedPoint{}
+		} else if !ok {
+			fatal("scan error: %v", d.scanner.Err())
+			return data.LoadedPoint{}
+		}
 
-	// return data.NewLoadedPoint(d.scanner.Bytes())
+		line := d.scanner.Text()
+		if line == "" {
+			continue
+		}
 
-	line := d.scanner.Text()
+		// deviceID and rest values of fields
+		lineParts := strings.SplitN(line, ",", 4)
+		if len(lineParts) < 4 {
+			continue
+		}
+		opType := lineParts[0]
+		if opType == "0" {
+			if d.sqlDialect == iotdb.SqlDialectTable {
+				if d.tagStore != nil {
+					d.tagStore.Upsert(lineParts[1], lineParts[2], lineParts[3])
+				}
+				continue
+			}
+			return data.NewLoadedPoint(
+				&iotdbPoint{
+					db:       lineParts[1],
+					deviceID: lineParts[1] + "." + lineParts[2],
+					values:   lineParts[3],
+				})
+		}
 
-	// deviceID and rest values of fields
-	lineParts := strings.SplitN(line, ",", 4)
-	opType := lineParts[0]
-	if opType == "0" {
-		return data.NewLoadedPoint(
-			&iotdbPoint{
-				db:       lineParts[1],
-				deviceID: lineParts[1] + "." + lineParts[2],
-				values:   lineParts[3],
-			})
-	} else {
+		fieldsCnt := len(iotdb.GlobalDataTypeMap[lineParts[1]])
+		if d.sqlDialect == iotdb.SqlDialectTable || fieldsCnt == 0 {
+			fieldsCnt = strings.Count(lineParts[3], ",")
+		}
 		return data.NewLoadedPoint(
 			&iotdbPoint{
 				db:        lineParts[1],
 				deviceID:  lineParts[1] + "." + lineParts[2],
 				values:    lineParts[3],
-				fieldsCnt: len(iotdb.GlobalDataTypeMap[lineParts[1]]),
+				fieldsCnt: fieldsCnt,
 			})
 	}
 }

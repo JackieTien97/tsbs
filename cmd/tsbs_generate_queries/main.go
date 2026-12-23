@@ -6,15 +6,16 @@ import (
 	"fmt"
 	"github.com/benchant/tsbs/pkg/query/config"
 	"os"
+	"strings"
 	"time"
 
-	"github.com/blagojts/viper"
-	"github.com/spf13/pflag"
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/uses/devops"
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/uses/iot"
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/utils"
 	"github.com/benchant/tsbs/internal/inputs"
 	internalUtils "github.com/benchant/tsbs/internal/utils"
+	"github.com/blagojts/viper"
+	"github.com/spf13/pflag"
 )
 
 var useCaseMatrix = map[string]map[string]utils.QueryFillerMaker{
@@ -72,6 +73,9 @@ func init() {
 		}
 	}
 
+	pflag.CommandLine.SetNormalizeFunc(func(f *pflag.FlagSet, name string) pflag.NormalizedName {
+		return pflag.NormalizedName(strings.ReplaceAll(name, "_", "-"))
+	})
 	conf.AddToFlagSet(pflag.CommandLine)
 
 	pflag.Parse()
@@ -95,6 +99,7 @@ func main() {
 	qg := inputs.NewQueryGenerator(useCaseMatrix)
 	err := qg.Generate(conf)
 	if err != nil {
-		fmt.Printf("error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
 	}
 }
