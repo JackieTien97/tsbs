@@ -149,22 +149,93 @@ func TestTableModelMaxAllCPU(t *testing.T) {
 }
 
 func TestTableModelGroupByOrderByLimit(t *testing.T) {
-	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(2 * time.Hour)
-	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
-	qg, err := base.NewDevops(start, end, 10)
-	require.NoError(t, err)
-	dp := qg.(*Devops)
 
-	q := dp.GenerateEmptyQuery()
-	dp.GroupByOrderByLimit(q)
-	iq := q.(*query.IoTDB)
+	for _, tc := range []struct {
+		name                string
+		sameWithTimescaleDB bool
+		expectedWhere       string
+	}{
+		{
+			name:                "default",
+			sameWithTimescaleDB: false,
+			expectedWhere:       "time >= 1970-01-01T01:11:00.000000000+00:00 AND time < 1970-01-01T01:16:22.646325489+00:00",
+		},
+		{
+			name:                "same-with-timescaledb",
+			sameWithTimescaleDB: true,
+			expectedWhere:       "time < 1970-01-01T01:16:22.646325489+00:00",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rand.Seed(123)
+			base := BaseGenerator{
+				SqlDialect:          "table",
+				TimestampPrecision:  "ns",
+				SameWithTimescaleDB: tc.sameWithTimescaleDB,
+			}
+			qg, err := base.NewDevops(start, end, 10)
+			require.NoError(t, err)
+			dp := qg.(*Devops)
 
-	require.Equal(t,
-		"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < 1970-01-01T01:16:22.646325489+00:00 GROUP BY 1 ORDER BY minute DESC LIMIT 5",
-		string(iq.SqlQuery),
-	)
+			q := dp.GenerateEmptyQuery()
+			dp.GroupByOrderByLimit(q)
+			iq := q.(*query.IoTDB)
+
+			require.Equal(t,
+				"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE "+tc.expectedWhere+" GROUP BY 1 ORDER BY minute DESC LIMIT 5",
+				string(iq.SqlQuery),
+			)
+		})
+	}
+}
+
+func TestTableModelGroupByOrderByLimitStartBound(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		unit     precision.Unit
+		end      time.Time
+		wantFrom string
+		wantTo   string
+	}{
+		{
+			name:     "ms_sub_tick_after_minute_boundary",
+			unit:     "ms",
+			end:      time.Date(2016, 1, 4, 0, 0, 0, 500_000, time.UTC),
+			wantFrom: "2016-01-03T23:55:00.000+00:00",
+			wantTo:   "2016-01-04T00:00:00.001+00:00",
+		},
+		{
+			name:     "ms_exact_minute_boundary",
+			unit:     "ms",
+			end:      time.Date(2016, 1, 2, 20, 54, 0, 0, time.UTC),
+			wantFrom: "2016-01-02T20:48:00.000+00:00",
+			wantTo:   "2016-01-02T20:54:00.000+00:00",
+		},
+		{
+			name:     "us_mid_minute",
+			unit:     "us",
+			end:      time.Date(2016, 1, 2, 20, 54, 15, 100, time.UTC),
+			wantFrom: "2016-01-02T20:49:00.000000+00:00",
+			wantTo:   "2016-01-02T20:54:15.000001+00:00",
+		},
+		{
+			name:     "ns_exact_minute_boundary",
+			unit:     "ns",
+			end:      time.Date(2016, 1, 2, 20, 54, 0, 0, time.UTC),
+			wantFrom: "2016-01-02T20:48:00.000000000+00:00",
+			wantTo:   "2016-01-02T20:54:00.000000000+00:00",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dp := &Devops{BaseGenerator: &BaseGenerator{SqlDialect: "table", TimestampPrecision: tc.unit}}
+			endBound := dp.ceilTableBound(tc.end)
+			startBound := dp.groupByOrderByLimitStartBound(endBound)
+			require.Equal(t, tc.wantFrom, dp.formatTableTime(startBound))
+			require.Equal(t, tc.wantTo, dp.formatTableTime(endBound))
+		})
+	}
 }
 
 func TestTableModelHighCPUForHosts(t *testing.T) {

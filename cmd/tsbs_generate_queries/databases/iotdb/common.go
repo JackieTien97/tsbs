@@ -28,15 +28,20 @@ func (g *BaseGenerator) IsTableModel() bool {
 	return strings.EqualFold(g.SqlDialect, "table")
 }
 
-// formatTableBound preserves both >= start and < end on discrete timestamps.
-// If a boundary falls between two ticks, the next tick is the first one >= it.
-func (g *BaseGenerator) formatTableBound(t time.Time) string {
+// ceilTableBound rounds t up to the next discrete tick in UTC so that >= start
+// and < end both stay exact on discrete server timestamps.
+func (g *BaseGenerator) ceilTableBound(t time.Time) time.Time {
 	t = t.UTC()
 	unit := g.TimestampPrecision.Duration()
 	if remainder := time.Duration(t.Nanosecond()) % unit; remainder != 0 {
 		t = t.Add(unit - remainder)
 	}
-	switch unit {
+	return t
+}
+
+func (g *BaseGenerator) formatTableTime(t time.Time) string {
+	t = t.UTC()
+	switch g.TimestampPrecision.Duration() {
 	case time.Nanosecond:
 		return t.Format("2006-01-02T15:04:05.000000000-07:00")
 	case time.Microsecond:
@@ -44,6 +49,12 @@ func (g *BaseGenerator) formatTableBound(t time.Time) string {
 	default:
 		return t.Format("2006-01-02T15:04:05.000-07:00")
 	}
+}
+
+// formatTableBound preserves both >= start and < end on discrete timestamps.
+// If a boundary falls between two ticks, the next tick is the first one >= it.
+func (g *BaseGenerator) formatTableBound(t time.Time) string {
+	return g.formatTableTime(g.ceilTableBound(t))
 }
 
 // GenerateEmptyQuery returns an empty query.IoTDB.

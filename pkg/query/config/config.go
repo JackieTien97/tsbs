@@ -63,7 +63,7 @@ func (c *QueryGeneratorConfig) AddToFlagSet(fs *pflag.FlagSet) {
 	fs.Bool("timescale-use-json", false, "TimescaleDB only: Use separate JSON tags table when querying")
 	fs.Bool("timescale-use-tags", true, "TimescaleDB only: Use separate tags table when querying")
 	fs.Bool("timescale-use-time-bucket", true, "TimescaleDB only: Use time bucket. Set to false to test on native PostgreSQL")
-	fs.Bool("same-with-timescaledb", false, "IoTDB table model only: Generate SQL matching TimescaleDB result ordering (e.g. ORDER BY hour, hostname)")
+	fs.Bool("same-with-timescaledb", false, "IoTDB table model only: Generate SQL strictly aligned with TimescaleDB (exact result ordering and unbounded groupby-orderby-limit)")
 
 	fs.String("db-name", "benchmark", "Specify database name. Timestream requires it in order to generate the queries")
 }

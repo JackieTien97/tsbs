@@ -272,6 +272,15 @@ func (d *Devops) MaxAllCPU(qi query.Query, nHosts int, duration time.Duration) {
 	d.fillInQuery(qi, humanLabel, humanDesc, sql)
 }
 
+// groupByOrderByLimitStartBound computes a minute-aligned lower bound covering the
+// last 5 minute buckets strictly before endBound, plus 1 extra minute of slack so
+// an empty trailing bucket (for example when query TS_END is 1s past data TS_END)
+// still retains all 5 complete non-empty buckets without slicing any bucket.
+func (d *Devops) groupByOrderByLimitStartBound(endBound time.Time) time.Time {
+	lastBucketStart := endBound.Add(-d.TimestampPrecision.Duration()).Truncate(time.Minute)
+	return lastBucketStart.Add(-5 * time.Minute)
+}
+
 // GroupByOrderByLimit benchmarks a query that has a time WHERE clause, that groups by a truncated date, orders by that date, and takes a limit:
 // SELECT date_trunc('minute', time) AS t, MAX(cpu) FROM cpu
 // WHERE time < '$TIME'
@@ -283,9 +292,15 @@ func (d *Devops) GroupByOrderByLimit(qi query.Query) {
 	humanLabel := "IoTDB max cpu over last 5 min-intervals (random end)"
 
 	if d.IsTableModel() {
+		endBound := d.ceilTableBound(interval.End())
+		whereClause := fmt.Sprintf("time < %s", d.formatTableTime(endBound))
+		if !d.SameWithTimescaleDB {
+			startBound := d.groupByOrderByLimitStartBound(endBound)
+			whereClause = fmt.Sprintf("time >= %s AND time < %s", d.formatTableTime(startBound), d.formatTableTime(endBound))
+		}
 		sql := fmt.Sprintf(
-			"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < %s GROUP BY 1 ORDER BY minute DESC LIMIT 5",
-			d.formatTableBound(interval.End()),
+			"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE %s GROUP BY 1 ORDER BY minute DESC LIMIT 5",
+			whereClause,
 		)
 		humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.EndString())
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
