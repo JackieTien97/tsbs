@@ -244,7 +244,7 @@ func (p *tableProcessor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount
 				continue
 			}
 
-			timestampNs, err := strconv.ParseInt(splits[0], 10, 64)
+			timestamp, err := strconv.ParseInt(splits[0], 10, 64)
 			if err != nil {
 				fatal("parse timestamp error: %q, %v", splits[0], err)
 			}
@@ -268,7 +268,7 @@ func (p *tableProcessor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount
 			if needAttrs {
 				tablet := p.getFullTablet(schema)
 				rowIdx := tablet.RowSize
-				tablet.SetTimestamp(timestampNs, rowIdx)
+				tablet.SetTimestamp(timestamp, rowIdx)
 				if err := tablet.SetValueAt(tagVal, 0, rowIdx); err != nil {
 					fatal("fullTablet SetValueAt tag error: %v", err)
 				}
@@ -298,7 +298,7 @@ func (p *tableProcessor) ProcessBatch(b targets.Batch, doLoad bool) (metricCount
 			} else {
 				tablet := p.getDataTablet(schema)
 				rowIdx := tablet.RowSize
-				tablet.SetTimestamp(timestampNs, rowIdx)
+				tablet.SetTimestamp(timestamp, rowIdx)
 				if err := tablet.SetValueAt(tagVal, 0, rowIdx); err != nil {
 					fatal("dataTablet SetValueAt tag error: %v", err)
 				}

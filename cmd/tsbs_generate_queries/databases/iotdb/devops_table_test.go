@@ -7,20 +7,48 @@ import (
 
 	"github.com/benchant/tsbs/cmd/tsbs_generate_queries/uses/devops"
 	"github.com/benchant/tsbs/pkg/query"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 	"github.com/stretchr/testify/require"
 )
 
-func TestTableTimePreservesNanosecondsInUTC(t *testing.T) {
+func TestTableBoundsInUTC(t *testing.T) {
 	start := time.Date(2016, 1, 1, 8, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
-	require.Equal(t, "2016-01-01T00:00:00.000000000+00:00", formatTableTime(start))
-	require.Equal(t, "2016-01-01T00:00:00.000000001+00:00", formatTableTime(start.Add(time.Nanosecond)))
+	for _, tc := range []struct {
+		unit              precision.Unit
+		exact, next, last string
+	}{
+		{"", "00.000", "00.001", "01.000"},
+		{"ms", "00.000", "00.001", "01.000"},
+		{"us", "00.000000", "00.000001", "01.000000"},
+		{"ns", "00.000000000", "00.000000001", "00.999999999"},
+	} {
+		t.Run(string(tc.unit), func(t *testing.T) {
+			g := BaseGenerator{SqlDialect: "table", TimestampPrecision: tc.unit}
+			const prefix = "2016-01-01T00:00:"
+			require.Equal(t, prefix+tc.exact+"+00:00", g.formatTableBound(start))
+			require.Equal(t, prefix+tc.next+"+00:00", g.formatTableBound(start.Add(time.Nanosecond)))
+			require.Equal(t, prefix+tc.last+"+00:00", g.formatTableBound(start.Add(time.Second-time.Nanosecond)))
+		})
+	}
+}
+
+func TestTableDefaultPrecisionKeepsLastMinute(t *testing.T) {
+	// This window ends 334898 ns after a sample on the minute.
+	rand.Seed(27158)
+	start := time.Date(2016, 1, 1, 0, 0, 0, 0, time.UTC)
+	base := BaseGenerator{SqlDialect: "table"}
+	g, err := base.NewDevops(start, start.Add(48*time.Hour), 40)
+	require.NoError(t, err)
+	q := base.GenerateEmptyQuery()
+	g.(*Devops).GroupByOrderByLimit(q)
+	require.Contains(t, string(q.(*query.IoTDB).SqlQuery), "time < 2016-01-02T20:54:00.001+00:00")
 }
 
 func TestTableModelGroupByTime(t *testing.T) {
 	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(2 * time.Hour)
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 	qg, err := base.NewDevops(start, end, 10)
 	require.NoError(t, err)
 	dp := qg.(*Devops)
@@ -41,7 +69,7 @@ func TestTableModelGroupByTimeAndPrimaryTag(t *testing.T) {
 	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(devops.DoubleGroupByDuration).Add(time.Hour)
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 	qg, err := base.NewDevops(start, end, 10)
 	require.NoError(t, err)
 	dp := qg.(*Devops)
@@ -57,7 +85,7 @@ func TestTableModelGroupByTimeAndPrimaryTag(t *testing.T) {
 }
 
 func TestTableModelLastPointPerHost(t *testing.T) {
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 	qg, err := base.NewDevops(time.Now(), time.Now(), 10)
 	require.NoError(t, err)
 	dp := qg.(*Devops)
@@ -76,7 +104,7 @@ func TestTableModelMaxAllCPU(t *testing.T) {
 	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(devops.DoubleGroupByDuration).Add(time.Hour)
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 	qg, err := base.NewDevops(start, end, 10)
 	require.NoError(t, err)
 	dp := qg.(*Devops)
@@ -95,7 +123,7 @@ func TestTableModelGroupByOrderByLimit(t *testing.T) {
 	rand.Seed(123)
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(2 * time.Hour)
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 	qg, err := base.NewDevops(start, end, 10)
 	require.NoError(t, err)
 	dp := qg.(*Devops)
@@ -113,7 +141,7 @@ func TestTableModelGroupByOrderByLimit(t *testing.T) {
 func TestTableModelHighCPUForHosts(t *testing.T) {
 	start := time.Unix(0, 0).UTC()
 	end := start.Add(devops.HighCPUDuration).Add(time.Hour)
-	base := BaseGenerator{SqlDialect: "table"}
+	base := BaseGenerator{SqlDialect: "table", TimestampPrecision: "ns"}
 
 	t.Run("all hosts", func(t *testing.T) {
 		rand.Seed(123)

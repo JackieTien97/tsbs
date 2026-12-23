@@ -15,6 +15,7 @@ import (
 	"github.com/benchant/tsbs/pkg/targets/constants"
 	"github.com/benchant/tsbs/pkg/targets/initializers"
 	"github.com/benchant/tsbs/pkg/targets/iotdb"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 	"github.com/blagojts/viper"
 	"github.com/spf13/pflag"
 
@@ -27,6 +28,7 @@ var (
 	clientConfig         client.Config
 	v2ClientConfig       v2client.Config
 	sqlDialect           string
+	timestampPrecision   precision.Unit
 	timeoutInMs          int    // 0 for no timeout
 	recordsMaxRows       int    // max rows of records in 'InsertRecords'
 	loadToSCV            bool   // if true, do NOT insert into databases, but generate csv files instead.
@@ -83,6 +85,10 @@ func init() {
 	if sqlDialect != iotdb.SqlDialectTree && sqlDialect != iotdb.SqlDialectTable {
 		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))
 	}
+	timestampPrecision, err = precision.Parse(viper.GetString("timestamp-precision"), sqlDialect)
+	if err != nil {
+		log.Fatal(err)
+	}
 	timeoutInMs = viper.GetInt("timeout")
 	recordsMaxRows = viper.GetInt("records-max-rows")
 	loadToSCV = viper.GetBool("to-csv")
@@ -112,8 +118,8 @@ func init() {
 		timeoutInMs = 0 // 0 for no timeout.
 		timeoutStr = "no timeout for session opening check"
 	}
-	log.Printf("tsbs_load_iotdb target: %s:%s, sql-dialect: %s, db: %s, %s. Loading with %d workers.\n",
-		host, port, sqlDialect, loaderConfig.DBName, timeoutStr, workers)
+	log.Printf("tsbs_load_iotdb target: %s:%s, sql-dialect: %s, timestamp-precision: %s, db: %s, %s. Loading with %d workers.\n",
+		host, port, sqlDialect, timestampPrecision, loaderConfig.DBName, timeoutStr, workers)
 
 	clientConfig = client.Config{
 		Host:     host,

@@ -16,10 +16,13 @@ USE_JSON=${USE_JSON:-false}
 USE_TAGS=${USE_TAGS:-true}
 USE_TIME_BUCKET=${USE_TIME_BUCKET:-true}
 MONGO_USE_NAIVE=${MONGO_USE_NAIVE:-true}
-SQL_DIALECT=${SQL_DIALECT:-"tree"}
 
 # Space-separated list of target DB formats to generate
 FORMATS=${FORMATS:-"timescaledb"}
+if [[ " ${FORMATS} " == *" iotdb "* ]]; then
+    source "$(dirname "$0")/iotdb_common.sh" || exit 1
+    configure_iotdb
+fi
 
 # What set of data to generate: devops (multiple data), cpu-only (cpu-usage data), iot (truck data)
 USE_CASE=${USE_CASE:-"cpu-only"}
@@ -90,11 +93,13 @@ set -eo pipefail
 # Loop over all requested queries types and generate data
 for QUERY_TYPE in ${QUERY_TYPES}; do
     for FORMAT in ${FORMATS}; do
-        DIALECT_SUFFIX=""
-        if [[ "${FORMAT}" == "iotdb" && "${SQL_DIALECT}" != "tree" ]]; then
-            DIALECT_SUFFIX="_${SQL_DIALECT}"
+        FILE_PREFIX="${FORMAT}"
+        FORMAT_ARGS=()
+        if [[ "${FORMAT}" == "iotdb" ]]; then
+            FILE_PREFIX="${IOTDB_FILE_PREFIX}"
+            FORMAT_ARGS=("${IOTDB_FLAGS[@]}")
         fi
-        DATA_FILE_NAME="queries_${FORMAT}${DIALECT_SUFFIX}_${QUERY_TYPE}_${EXE_FILE_VERSION}_${QUERIES}_${SCALE}_${SEED}_${TS_START}_${TS_END}_${USE_CASE}.dat.gz"
+        DATA_FILE_NAME="queries_${FILE_PREFIX}_${QUERY_TYPE}_${EXE_FILE_VERSION}_${QUERIES}_${SCALE}_${SEED}_${TS_START}_${TS_END}_${USE_CASE}.dat.gz"
         if [ -f "${DATA_FILE_NAME}" ]; then
             echo "WARNING: file ${DATA_FILE_NAME} already exists, skip generating new data"
         else
@@ -119,12 +124,12 @@ for QUERY_TYPE in ${QUERY_TYPES}; do
                 --timescale-use-time-bucket=${USE_TIME_BUCKET} \
                 --clickhouse-use-tags=${USE_TAGS} \
                 --mongo-use-naive=${MONGO_USE_NAIVE} \
-                --sql-dialect=${SQL_DIALECT} \
+                "${FORMAT_ARGS[@]}" \
             | gzip  > ${DATA_FILE_NAME}
 
             trap - EXIT
             # Make short symlink for convenience
-            SYMLINK_NAME="${FORMAT}${DIALECT_SUFFIX}-${QUERY_TYPE}-queries.gz"
+            SYMLINK_NAME="${FILE_PREFIX}-${QUERY_TYPE}-queries.gz"
 
             rm -f ${SYMLINK_NAME} 2> /dev/null
             ln -s ${DATA_FILE_NAME} ${SYMLINK_NAME}

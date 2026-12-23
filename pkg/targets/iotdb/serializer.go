@@ -8,13 +8,14 @@ import (
 
 	"github.com/apache/iotdb-client-go/client"
 	"github.com/benchant/tsbs/pkg/data"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 )
 
 // Serializer writes a Point in a serialized form for IoTDB
 type Serializer struct {
-	BasicPath      string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
-	BasicPathLevel int32  // e.g. 0 for "root", 1 for "root.device"
-	TableModel     bool   // Table timestamps are nanoseconds. Tree timestamps remain milliseconds.
+	BasicPath          string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
+	BasicPathLevel     int32  // e.g. 0 for "root", 1 for "root.device"
+	TimestampPrecision precision.Unit
 
 	hostNameMap    map[string]bool
 	completeTagMap map[string]bool
@@ -86,11 +87,7 @@ func (s *Serializer) Serialize(p *data.Point, w io.Writer) error {
 	}
 
 	buf = append(buf, []byte(fmt.Sprintf("1,%s,%s,", modifyHostname(string(p.MeasurementName())), hostname))...)
-	if s.TableModel {
-		buf = strconv.AppendInt(buf, p.Timestamp().UnixNano(), 10)
-	} else {
-		buf = strconv.AppendInt(buf, p.Timestamp().UnixMilli(), 10)
-	}
+	buf = strconv.AppendInt(buf, s.TimestampPrecision.Unix(*p.Timestamp()), 10)
 
 	fieldValues := p.FieldValues()
 	for _, v := range fieldValues {

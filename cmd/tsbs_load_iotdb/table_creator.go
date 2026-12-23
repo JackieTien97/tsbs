@@ -28,7 +28,7 @@ func (d *tableDBCreator) Init() {
 		return
 	}
 	// Check before the loader can drop an existing database.
-	if err := iotdb.CheckTableTimestampPrecision(d.session, int64(timeoutInMs)); err != nil {
+	if err := iotdb.CheckTableTimestampPrecision(d.session, int64(timeoutInMs), timestampPrecision); err != nil {
 		d.Close()
 		fatal("IoTDB table precision check failed: %v", err)
 	}

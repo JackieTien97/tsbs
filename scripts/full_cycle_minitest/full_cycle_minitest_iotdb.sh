@@ -7,12 +7,12 @@
 # Usage:
 #   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case cpu-only
 #   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops
-#   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot
+#   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot --timestamp-precision us
 #   ./full_cycle_minitest_iotdb.sh -sql_dialect tree  -use_case cpu-only
 
 set -euo pipefail
 
-SQL_DIALECT=${SQL_DIALECT:-"tree"}
+source "$(dirname "$0")/../iotdb_common.sh"
 USE_CASE=${USE_CASE:-"cpu-only"}
 SCALE=${SCALE:-"10"}
 SEED=${SEED:-"123"}
@@ -33,6 +33,18 @@ while [[ $# -gt 0 ]]; do
         -sql_dialect|--sql_dialect|--sql-dialect)
             SQL_DIALECT="$2"
             shift 2
+            ;;
+        -sql_dialect=*|--sql_dialect=*|--sql-dialect=*)
+            SQL_DIALECT="${1#*=}"
+            shift
+            ;;
+        -timestamp_precision|--timestamp_precision|--timestamp-precision)
+            TIMESTAMP_PRECISION="$2"
+            shift 2
+            ;;
+        -timestamp_precision=*|--timestamp_precision=*|--timestamp-precision=*)
+            TIMESTAMP_PRECISION="${1#*=}"
+            shift
             ;;
         -use_case|--use_case|--use-case)
             USE_CASE="$2"
@@ -57,13 +69,18 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-DATA_DIR=${DATA_DIR:-"/tmp/bulk_data_iotdb_${SQL_DIALECT}_${USE_CASE}"}
+configure_iotdb
+if [[ "${SQL_DIALECT}" == "table" ]]; then
+    DATA_DIR=${DATA_DIR:-"/tmp/bulk_data_${IOTDB_FILE_PREFIX}_${USE_CASE}"}
+else
+    DATA_DIR=${DATA_DIR:-"/tmp/bulk_data_iotdb_tree_${USE_CASE}"}
+fi
 mkdir -p "${DATA_DIR}"
 
-echo "=== Phase 1: Generating data (use-case=${USE_CASE}, scale=${SCALE}, dialect=${SQL_DIALECT}) ==="
+echo "=== Phase 1: Generating data (use-case=${USE_CASE}, scale=${SCALE}, dialect=${SQL_DIALECT}, precision=${TIMESTAMP_PRECISION}) ==="
 "${BIN_DIR}/tsbs_generate_data" \
     --format iotdb \
-    --sql-dialect "${SQL_DIALECT}" \
+    "${IOTDB_FLAGS[@]}" \
     --use-case "${USE_CASE}" \
     --scale "${SCALE}" \
     --seed "${SEED}" \
@@ -129,7 +146,7 @@ echo "=== Phase 2: Generating queries (${#QUERY_TYPES[@]} query types) ==="
 for qt in "${QUERY_TYPES[@]}"; do
     "${BIN_DIR}/tsbs_generate_queries" \
         --format iotdb \
-        --sql-dialect "${SQL_DIALECT}" \
+        "${IOTDB_FLAGS[@]}" \
         --use-case "${USE_CASE}" \
         --scale "${SCALE}" \
         --seed "${SEED}" \
@@ -140,14 +157,14 @@ for qt in "${QUERY_TYPES[@]}"; do
         --file "${DATA_DIR}/iotdb_query_${qt}"
 done
 
-echo "=== Phase 3: Loading data into IoTDB (${DATABASE_HOST}:${DATABASE_PORT}, dialect=${SQL_DIALECT}) ==="
+echo "=== Phase 3: Loading data into IoTDB (${DATABASE_HOST}:${DATABASE_PORT}, dialect=${SQL_DIALECT}, precision=${TIMESTAMP_PRECISION}) ==="
 "${BIN_DIR}/tsbs_load_iotdb" \
     --host "${DATABASE_HOST}" \
     --port "${DATABASE_PORT}" \
     --user "${DATABASE_USER}" \
     --password "${DATABASE_PWD}" \
     --db-name "${DATABASE_NAME}" \
-    --sql-dialect "${SQL_DIALECT}" \
+    "${IOTDB_FLAGS[@]}" \
     --workers "${NUM_WORKERS}" \
     --file "${DATA_DIR}/iotdb_data"
 
@@ -160,7 +177,7 @@ for qt in "${QUERY_TYPES[@]}"; do
         --user "${DATABASE_USER}" \
         --password "${DATABASE_PWD}" \
         --db-name "${DATABASE_NAME}" \
-        --sql-dialect "${SQL_DIALECT}" \
+        "${IOTDB_FLAGS[@]}" \
         --workers "${NUM_WORKERS}" \
         --max-queries "${MAX_QUERIES}" \
         --file "${DATA_DIR}/iotdb_query_${qt}"

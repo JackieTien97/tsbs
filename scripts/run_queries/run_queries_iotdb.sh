@@ -3,23 +3,8 @@
 # Exit immediately if a command exits with a non-zero status.
 set -e
 
-# Parse optional CLI arguments (e.g., -sql_dialect table / --sql-dialect table)
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -sql_dialect|--sql_dialect|--sql-dialect)
-            SQL_DIALECT="$2"
-            shift 2
-            ;;
-        -sql_dialect=*|--sql_dialect=*|--sql-dialect=*)
-            SQL_DIALECT="${1#*=}"
-            shift
-            ;;
-        *)
-            EXTRA_ARGS="${EXTRA_ARGS} $1"
-            shift
-            ;;
-    esac
-done
+source "$(dirname "$0")/../iotdb_common.sh" || exit 1
+parse_iotdb_options "$@"
 
 # Ensure runner is available
 EXE_FILE_NAME=${EXE_FILE_NAME:-$(which tsbs_run_queries_iotdb)}
@@ -37,7 +22,6 @@ DATABASE_PORT=${DATABASE_PORT:-"6667"}
 DATABASE_USER=${DATABASE_USER:-"root"}
 DATABASE_PWD=${DATABASE_PWD:-"root"}
 DATABASE_NAME=${DATABASE_NAME:-"benchmark"}
-SQL_DIALECT=${SQL_DIALECT:-"tree"}
 SESSION_POOL_SIZE=${SESSION_POOL_SIZE:-"0"}
 PRINT_RESPONSES=${PRINT_RESPONSES:-"false"}
 
@@ -47,10 +31,7 @@ MAX_QUERIES=${MAX_QUERIES:-"0"}
 # How many concurrent workers would run queries
 NUM_WORKERS=${NUM_WORKERS:-$(grep -c ^processor /proc/cpuinfo 2> /dev/null || echo 4)}
 
-FILE_PATTERN="${BULK_DATA_DIR}/queries_iotdb_*"
-if [[ "${SQL_DIALECT}" != "tree" ]]; then
-    FILE_PATTERN="${BULK_DATA_DIR}/queries_iotdb_${SQL_DIALECT}_*"
-fi
+FILE_PATTERN="${BULK_DATA_DIR}/queries_${IOTDB_FILE_PREFIX}_*"
 
 MATCHED_FILES=0
 for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
@@ -84,7 +65,7 @@ for FULL_DATA_FILE_NAME in ${FILE_PATTERN}; do
             --user=${DATABASE_USER} \
             --password=${DATABASE_PWD} \
             --db-name=${DATABASE_NAME} \
-            --sql-dialect=${SQL_DIALECT} \
+            "${IOTDB_FLAGS[@]}" \
             --session-pool-size=${SESSION_POOL_SIZE} \
             --print-responses=${PRINT_RESPONSES} \
             --max-queries=${MAX_QUERIES} \

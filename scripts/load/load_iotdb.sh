@@ -1,22 +1,7 @@
 #!/bin/bash
 
-# Parse optional CLI arguments (e.g., -sql_dialect table / --sql-dialect table)
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        -sql_dialect|--sql_dialect|--sql-dialect)
-            SQL_DIALECT="$2"
-            shift 2
-            ;;
-        -sql_dialect=*|--sql_dialect=*|--sql-dialect=*)
-            SQL_DIALECT="${1#*=}"
-            shift
-            ;;
-        *)
-            EXTRA_ARGS="${EXTRA_ARGS} $1"
-            shift
-            ;;
-    esac
-done
+source "$(dirname "$0")/../iotdb_common.sh" || exit 1
+parse_iotdb_options "$@"
 
 # Ensure loader is available
 EXE_FILE_NAME=${EXE_FILE_NAME:-$(which tsbs_load_iotdb)}
@@ -26,12 +11,7 @@ if [[ -z "$EXE_FILE_NAME" ]]; then
 fi
 
 # Load parameters - common
-SQL_DIALECT=${SQL_DIALECT:-tree}
-if [[ "${SQL_DIALECT}" == [Tt][Aa][Bb][Ll][Ee] ]]; then
-    DATA_FILE_NAME=${DATA_FILE_NAME:-iotdb_table-data.gz}
-else
-    DATA_FILE_NAME=${DATA_FILE_NAME:-iotdb-data.gz}
-fi
+DATA_FILE_NAME=${DATA_FILE_NAME:-${IOTDB_FILE_PREFIX}-data.gz}
 DATABASE_USER=${DATABASE_USER:-root}
 DATABASE_PWD=${DATABASE_PWD:-root}
 DATABASE_NAME=${DATABASE_NAME:-benchmark}
@@ -66,7 +46,7 @@ ${CAT_CMD} ${DATA_FILE} | $EXE_FILE_NAME \
     --user=${DATABASE_USER} \
     --password=${DATABASE_PWD} \
     --db-name=${DATABASE_NAME} \
-    --sql-dialect=${SQL_DIALECT} \
+    "${IOTDB_FLAGS[@]}" \
     --workers=${NUM_WORKERS} \
     --batch-size=${BATCH_SIZE} \
     --reporting-period=${REPORTING_PERIOD} \

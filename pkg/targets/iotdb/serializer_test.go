@@ -183,7 +183,7 @@ func TestSerialize_IoT(t *testing.T) {
 		return p
 	}
 
-	ps := &Serializer{TableModel: true}
+	ps := &Serializer{TimestampPrecision: "ns"}
 
 	// First point has nil fleet tag and nil field -> emits partial tag line and empty field slot
 	b := new(bytes.Buffer)

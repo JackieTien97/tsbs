@@ -7,7 +7,6 @@ import (
 	"math/rand"
 	"os"
 	"sort"
-	"strings"
 
 	"github.com/benchant/tsbs/pkg/data"
 	"github.com/benchant/tsbs/pkg/data/serialize"
@@ -140,7 +139,7 @@ func (g *DataGenerator) getSerializer(sim common.Simulator, target targets.Imple
 	}
 	serializer := target.Serializer()
 	if s, ok := serializer.(*iotdb.Serializer); ok {
-		s.TableModel = strings.EqualFold(g.config.SqlDialect, iotdb.SqlDialectTable)
+		s.TimestampPrecision = g.config.TimestampPrecision
 	}
 	return serializer, nil
 }

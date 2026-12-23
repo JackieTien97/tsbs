@@ -47,7 +47,7 @@ func (p *tableProcessor) Init(_ int) {
 			}
 			defer session.Close()
 		}
-		if err := iotdb.CheckTableTimestampPrecision(session, timeoutInMs); err != nil {
+		if err := iotdb.CheckTableTimestampPrecision(session, timeoutInMs, timestampPrecision); err != nil {
 			log.Fatalf("IoTDB table precision check failed: %v", err)
 		}
 		if err := session.ExecuteNonQueryStatement("FLUSH"); err != nil {

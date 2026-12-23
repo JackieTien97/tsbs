@@ -138,8 +138,8 @@ func (d *Devops) GroupByTime(qi query.Query, nHosts, numMetrics int, timeRange t
 			"SELECT DATE_BIN(1m, time) AS minute, %s FROM cpu WHERE %s AND time >= %s AND time < %s GROUP BY 1 ORDER BY minute ASC",
 			strings.Join(selectClauses, ", "),
 			d.getTableHostWhereString(nHosts),
-			formatTableTime(interval.Start()),
-			formatTableTime(interval.End()),
+			d.formatTableBound(interval.Start()),
+			d.formatTableBound(interval.End()),
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return
@@ -168,8 +168,8 @@ func (d *Devops) GroupByTimeAndPrimaryTag(qi query.Query, numMetrics int) {
 		sql := fmt.Sprintf(
 			"SELECT DATE_BIN(1h, time) AS hour, hostname, %s FROM cpu WHERE time >= %s AND time < %s GROUP BY 1, 2 ORDER BY hour, hostname",
 			strings.Join(selectClauses, ", "),
-			formatTableTime(interval.Start()),
-			formatTableTime(interval.End()),
+			d.formatTableBound(interval.Start()),
+			d.formatTableBound(interval.End()),
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return
@@ -242,8 +242,8 @@ func (d *Devops) MaxAllCPU(qi query.Query, nHosts int, duration time.Duration) {
 			"SELECT DATE_BIN(1h, time) AS hour, %s FROM cpu WHERE %s AND time >= %s AND time < %s GROUP BY 1 ORDER BY hour",
 			strings.Join(selectClauses, ", "),
 			d.getTableHostWhereString(nHosts),
-			formatTableTime(interval.Start()),
-			formatTableTime(interval.End()),
+			d.formatTableBound(interval.Start()),
+			d.formatTableBound(interval.End()),
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
 		return
@@ -275,7 +275,7 @@ func (d *Devops) GroupByOrderByLimit(qi query.Query) {
 	if d.IsTableModel() {
 		sql := fmt.Sprintf(
 			"SELECT DATE_BIN(1m, time) AS minute, max(usage_user) AS max_usage_user FROM cpu WHERE time < %s GROUP BY 1 ORDER BY minute DESC LIMIT 5",
-			formatTableTime(interval.End()),
+			d.formatTableBound(interval.End()),
 		)
 		humanDesc := fmt.Sprintf("%s: %s", humanLabel, interval.EndString())
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)
@@ -324,8 +324,8 @@ func (d *Devops) HighCPUForHosts(qi query.Query, nHosts int) {
 
 		sql := fmt.Sprintf(
 			"SELECT * FROM cpu WHERE usage_user > 90.0 AND time >= %s AND time < %s%s",
-			formatTableTime(interval.Start()),
-			formatTableTime(interval.End()),
+			d.formatTableBound(interval.Start()),
+			d.formatTableBound(interval.End()),
 			hostWhereClause,
 		)
 		d.fillInQuery(qi, humanLabel, humanDesc, sql)

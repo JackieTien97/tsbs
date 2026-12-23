@@ -9,30 +9,35 @@ import (
 	"github.com/benchant/tsbs/pkg/data/usecases/common"
 	"github.com/benchant/tsbs/pkg/targets/constants"
 	"github.com/benchant/tsbs/pkg/targets/iotdb"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 	"github.com/stretchr/testify/require"
 )
 
 func TestIoTDBDataTimestampPrecision(t *testing.T) {
 	for _, tc := range []struct {
 		dialect string
+		unit    precision.Unit
 		first   string
 		second  string
 	}{
-		{"", "1451606400123", "1451606400123"},
-		{"tree", "1451606400123", "1451606400123"},
-		{"table", "1451606400123456789", "1451606400123456790"},
-		{"TABLE", "1451606400123456789", "1451606400123456790"},
+		{"", "", "1451606400123", "1451606400123"},
+		{"tree", "ms", "1451606400123", "1451606400123"},
+		{"table", "", "1451606400123", "1451606400123"},
+		{"table", "ms", "1451606400123", "1451606400123"},
+		{"table", "us", "1451606400123456", "1451606400123456"},
+		{"TABLE", "NS", "1451606400123456789", "1451606400123456790"},
 	} {
-		t.Run(tc.dialect, func(t *testing.T) {
+		t.Run(tc.dialect+"-"+string(tc.unit), func(t *testing.T) {
 			cfg := &common.DataGeneratorConfig{
 				BaseConfig: common.BaseConfig{
-					Format:     constants.FormatIoTDB,
-					SqlDialect: tc.dialect,
-					Use:        common.UseCaseCPUOnly,
-					Scale:      1,
-					Seed:       123,
-					TimeStart:  "2016-01-01T00:00:00.123456789Z",
-					TimeEnd:    "2016-01-01T00:00:00.123456791Z",
+					Format:             constants.FormatIoTDB,
+					SqlDialect:         tc.dialect,
+					TimestampPrecision: tc.unit,
+					Use:                common.UseCaseCPUOnly,
+					Scale:              1,
+					Seed:               123,
+					TimeStart:          "2016-01-01T00:00:00.123456789Z",
+					TimeEnd:            "2016-01-01T00:00:00.123456791Z",
 				},
 				LogInterval:          time.Nanosecond,
 				InterleavedNumGroups: 1,

@@ -10,6 +10,7 @@ import (
 	"github.com/benchant/tsbs/internal/utils"
 	"github.com/benchant/tsbs/pkg/query"
 	"github.com/benchant/tsbs/pkg/targets/iotdb"
+	"github.com/benchant/tsbs/pkg/targets/iotdb/precision"
 	"github.com/blagojts/viper"
 	"github.com/spf13/pflag"
 
@@ -22,6 +23,7 @@ var (
 	clientConfig         client.Config
 	v2ClientConfig       v2client.Config
 	sqlDialect           string
+	timestampPrecision   precision.Unit
 	timeoutInMs          int64 // 0 for no timeout
 	usingGroupByApi      bool  // if using group by api when executing query
 	singleDatabase       bool  // if using single database, e.g. only one database: root.db. root.db.cpu, root.db.mem belongs to this databse
@@ -53,6 +55,7 @@ func init() {
 	pflag.Bool("aligned-timeseries", false, "Whether to use aligned time series")
 	pflag.Uint("session-pool-size", 0, "Session pool size")
 	pflag.String("sql-dialect", "tree", "IoTDB SQL dialect: 'tree' or 'table'")
+	precision.AddFlag(pflag.CommandLine, "")
 	pflag.Int64("timeout", 0, "Query timeout in millisecond. Use 0 for no timeout.")
 
 	pflag.Parse()
@@ -85,10 +88,14 @@ func init() {
 		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))
 	}
 
+	timestampPrecision, err = precision.Parse(viper.GetString("timestamp-precision"), sqlDialect)
+	if err != nil {
+		log.Fatal(err)
+	}
 	runner = query.NewBenchmarkRunner(config)
 
-	log.Printf("tsbs_run_queries_iotdb target: %s:%s, sql-dialect: %s, db: %s. Running with %d workers. session-pool-size: %d\n",
-		host, port, sqlDialect, runner.DatabaseName(), workers, sessionPoolSize)
+	log.Printf("tsbs_run_queries_iotdb target: %s:%s, sql-dialect: %s, timestamp-precision: %s, db: %s. Running with %d workers. session-pool-size: %d\n",
+		host, port, sqlDialect, timestampPrecision, runner.DatabaseName(), workers, sessionPoolSize)
 	if workers < 5 {
 		log.Println("Insertion throughput is strongly related to the number of threads. Use more workers for better performance.")
 	}

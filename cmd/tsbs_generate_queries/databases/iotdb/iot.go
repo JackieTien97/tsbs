@@ -83,8 +83,8 @@ func (i *IoT) StationaryTrucks(qi query.Query) {
 	interval := i.Interval.MustRandWindow(iot.StationaryDuration)
 	sql := fmt.Sprintf(
 		"SELECT name, driver FROM readings WHERE time >= %s AND time < %s AND name IS NOT NULL AND fleet = '%s' GROUP BY name, driver HAVING avg(velocity) < 1",
-		formatTableTime(interval.Start()),
-		formatTableTime(interval.End()),
+		i.formatTableBound(interval.Start()),
+		i.formatTableBound(interval.End()),
 		i.GetRandomFleet(),
 	)
 
@@ -98,8 +98,8 @@ func (i *IoT) TrucksWithLongDrivingSessions(qi query.Query) {
 	interval := i.Interval.MustRandWindow(iot.LongDrivingSessionDuration)
 	sql := fmt.Sprintf(
 		"SELECT name, driver FROM (SELECT DATE_BIN(10m, time) AS ten_minutes, name, driver FROM readings WHERE time >= %s AND time < %s AND name IS NOT NULL AND fleet = '%s' GROUP BY 1, name, driver HAVING avg(velocity) > 1) GROUP BY name, driver HAVING count(ten_minutes) > %d",
-		formatTableTime(interval.Start()),
-		formatTableTime(interval.End()),
+		i.formatTableBound(interval.Start()),
+		i.formatTableBound(interval.End()),
 		i.GetRandomFleet(),
 		tenMinutePeriods(5, iot.LongDrivingSessionDuration),
 	)
@@ -114,8 +114,8 @@ func (i *IoT) TrucksWithLongDailySessions(qi query.Query) {
 	interval := i.Interval.MustRandWindow(iot.DailyDrivingDuration)
 	sql := fmt.Sprintf(
 		"SELECT name, driver FROM (SELECT DATE_BIN(10m, time) AS ten_minutes, name, driver FROM readings WHERE time >= %s AND time < %s AND name IS NOT NULL AND fleet = '%s' GROUP BY 1, name, driver HAVING avg(velocity) > 1) GROUP BY name, driver HAVING count(ten_minutes) > %d",
-		formatTableTime(interval.Start()),
-		formatTableTime(interval.End()),
+		i.formatTableBound(interval.Start()),
+		i.formatTableBound(interval.End()),
 		i.GetRandomFleet(),
 		tenMinutePeriods(35, iot.DailyDrivingDuration),
 	)
@@ -157,9 +157,13 @@ GROUP BY fleet, name, driver`
 }
 
 // AvgDailyDrivingSession finds the average driving session without stopping per driver per day.
-// CAST(timestamp AS INT64) returns nanoseconds. Report the mean duration in milliseconds.
+// CAST(timestamp AS INT64) returns server ticks. Report the mean duration in milliseconds.
 func (i *IoT) AvgDailyDrivingSession(qi query.Query) {
-	sql := `WITH driver_status AS (
+	duration := "avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64))"
+	if ticksPerMs := time.Millisecond / i.TimestampPrecision.Duration(); ticksPerMs > 1 {
+		duration += fmt.Sprintf(" / %d.0", ticksPerMs)
+	}
+	sql := fmt.Sprintf(`WITH driver_status AS (
 SELECT name, DATE_BIN(10m, time) AS ten_minutes, avg(velocity) > 5 AS driving
 FROM readings
 WHERE name IS NOT NULL
@@ -172,11 +176,11 @@ FROM driver_status
 ) x
 WHERE x.driving <> x.prev_driving
 )
-SELECT name, DATE_BIN(24h, start_time) AS day, avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) / 1000000.0 AS duration
+SELECT name, DATE_BIN(24h, start_time) AS day, %s AS duration
 FROM driver_status_change
 WHERE driving = true
 GROUP BY name, 2
-ORDER BY name, 2`
+ORDER BY name, 2`, duration)
 
 	humanLabel := "IoTDB average driver driving session without stopping per day"
 	humanDesc := humanLabel

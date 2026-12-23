@@ -12,7 +12,10 @@ BULK_DATA_DIR=${BULK_DATA_DIR:-"/tmp/bulk_data"}
 
 # Space-separated list of target DB formats to generate
 FORMATS=${FORMATS:-"timescaledb"}
-SQL_DIALECT=${SQL_DIALECT:-"tree"}
+if [[ " ${FORMATS} " == *" iotdb "* ]]; then
+    source "$(dirname "$0")/iotdb_common.sh" || exit 1
+    configure_iotdb
+fi
 
 # Number of hosts to generate data about
 SCALE=${SCALE:-"4000"}
@@ -45,12 +48,8 @@ for FORMAT in ${FORMATS}; do
     FILE_PREFIX="${FORMAT}"
     FORMAT_ARGS=()
     if [[ "${FORMAT}" == "iotdb" ]]; then
-        FORMAT_ARGS+=(--sql-dialect="${SQL_DIALECT}")
-        case "${SQL_DIALECT}" in
-            [Tt][Aa][Bb][Ll][Ee]) FILE_PREFIX="iotdb_table" ;;
-            [Tt][Rr][Ee][Ee]) ;;
-            *) echo "Invalid IoTDB SQL_DIALECT: ${SQL_DIALECT}" >&2; exit 1 ;;
-        esac
+        FILE_PREFIX="${IOTDB_FILE_PREFIX}"
+        FORMAT_ARGS=("${IOTDB_FLAGS[@]}")
     fi
     DATA_FILE_NAME="data_${FILE_PREFIX}_${USE_CASE}_${SCALE}_${TS_START}_${TS_END}_${LOG_INTERVAL}_${SEED}.dat.gz"
     if [ -f "${DATA_FILE_NAME}" ]; then

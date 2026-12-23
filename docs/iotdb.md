@@ -13,13 +13,16 @@ and additional flags available for the query runner (`tsbs_run_queries_iotdb`).
 
 ## Data format
 
-Use the same `--sql-dialect` value for `tsbs_generate_data`, `tsbs_load_iotdb`,
-`tsbs_generate_queries`, and `tsbs_run_queries_iotdb`. The default is `tree`.
-All four commands also accept `--sql_dialect`.
+Use the same `--sql-dialect` and `--timestamp-precision` values for
+`tsbs_generate_data`, `tsbs_load_iotdb`, `tsbs_generate_queries`, and
+`tsbs_run_queries_iotdb`. All four commands also accept `--sql_dialect` and
+`--timestamp_precision`. The defaults are `tree` and `ms`.
 
 | Dialect | Timestamp unit in the data file and on the server | Example for 2023-03-01 00:00:00 UTC |
 |---|---|---|
 | `tree` (default) | Milliseconds (`ms`) | `1677628800000` |
+| `table` | Milliseconds (`ms`, default) | `1677628800000` |
+| `table` | Microseconds (`us`) | `1677628800000000` |
 | `table` | Nanoseconds (`ns`) | `1677628800000000000` |
 
 Both formats use two types of pseudo-CSV rows. The loader passes the integer
@@ -141,23 +144,32 @@ Query timeout in milliseconds. Use `0` for no timeout.
 
 ### Timestamp precision
 
-Set `timestamp_precision=ns` in `conf/iotdb-system.properties` **before the first
-startup** of the IoTDB instance used for table benchmarks. IoTDB fixes this
-setting at initialization. Use separate instances for tree benchmarks in
-milliseconds and table benchmarks in nanoseconds. The table loader checks the
-server precision before recreating the database. The query runner checks it
+For a default IoTDB installation, use `--sql-dialect=table` and omit
+`--timestamp-precision`. For a microsecond or nanosecond instance, also pass
+`--timestamp-precision=us` or `--timestamp-precision=ns` to all four commands.
+Tree benchmarks continue to use milliseconds.
+
+The flag selects the client's timestamp unit. It must match the server's
+`timestamp_precision`, which IoTDB fixes at first startup. The table loader
+checks the server before recreating the database. The query runner checks it
 before executing benchmark queries.
 
-**Regenerate both data and query files** with `--sql-dialect=table` when upgrading
-from earlier millisecond-based table runs. Use a fresh directory for the files.
-Data rows carry no unit marker. Supplying millisecond values to a nanosecond
-instance can place modern readings near January 1970.
+**Regenerate both data and query files when switching precision.** The
+integer timestamps in data files carry no unit marker. For files generated
+by the earlier nanosecond-only table implementation, explicitly select
+`--timestamp-precision=ns` and use a nanosecond instance.
 
-Table SQL uses UTC literals with nine fractional digits for precise `[start, end)`
-filters. For example, `2016-01-01T00:00:00.123456789+00:00` represents
-`1451606400123456789` in the data file. TimescaleDB uses microsecond precision,
-so a sample within a microsecond of a boundary can produce different results
-even with the same seed. Sampling intervals, time buckets and timeouts keep
+Table SQL uses UTC timestamps with 3, 6 or 9 fractional digits. The data
+generator drops any fraction smaller than the selected unit. Choose a
+sampling interval at least as large as that unit to avoid writing multiple
+samples to the same device and timestamp.
+
+For a `[start, end)` query, each boundary between two representable timestamps
+rounds up to the next one. For example, on a millisecond instance a random
+cutoff of `20:54:00.000334898` becomes `time < 20:54:00.001`, which keeps the
+sample at `20:54:00.000`. Boundaries already on a tick stay unchanged. When
+comparing with TimescaleDB, note that its query generator truncates to
+microseconds. Sampling intervals, bucket widths and client timeouts keep
 their documented units.
 
 ### Table Schema Design
@@ -185,7 +197,7 @@ Each TSBS measurement is mapped to a table inside the database specified by `--d
 ### Notes for Cross-Database Comparison & Tuning
 
 - **`breakdown-frequency` semantics**: IoTDB table model uses `CAST(count_if(status = 0) AS DOUBLE) / count(*) >= 0.5` to accurately measure 10-minute windows where at least 50% of readings have `status = 0`. Upstream TimescaleDB's TSBS SQL (`count(STATUS = 0) / count(*) >= 0.5`) has a known PostgreSQL quirk where `count(boolean)` counts all non-NULL rows (both `true` and `false`) and applies integer division; IoTDB's result matches the semantically corrected PostgreSQL SQL (`(count(*) FILTER (WHERE status = 0))::double precision / count(*) >= 0.5`).
-- **`avg-daily-driving-session`** returns `duration` in **milliseconds** (`DOUBLE`). The expression `avg(CAST(stop_time AS INT64) - CAST(start_time AS INT64)) / 1000000.0` converts the mean from nanoseconds to milliseconds. A 20-minute session yields `1200000`.
+- **`avg-daily-driving-session`** returns `duration` in **milliseconds** (`DOUBLE`). The query averages the difference between stop and start timestamps. It keeps the result for `ms`, divides by 1,000 for `us`, and divides by 1,000,000 for `ns`. A 20-minute session yields `1200000` at every precision.
 - **Table-mode `-tablet-size` default**: When `--sql-dialect=table` is used and `-tablet-size` is not explicitly set, `tsbs_load_iotdb` defaults the tablet flush size to `-batch-size` (default `10000`).
 
 ### Example End-to-End Commands (Table Model)
@@ -194,32 +206,42 @@ The examples use a dedicated benchmark database. By default the loader
 recreates it on each run.
 
 ```bash
-# 1. Generate table data with nanosecond timestamps
+# Match the server. Set this to us or ns for a higher-precision instance.
+PRECISION=ms
+DATA_FILE="iotdb_table_${PRECISION}_devops_data"
+QUERY_FILE="iotdb_table_${PRECISION}_query"
+
+# 1. Generate table data
 ./bin/tsbs_generate_data --use-case=devops --seed=123 --scale=100 \
   --timestamp-start="2016-01-01T00:00:00Z" --timestamp-end="2016-01-04T00:00:00Z" \
-  --log-interval="10s" --format=iotdb --sql-dialect=table --file=/tmp/iotdb_table_devops_data
+  --log-interval="10s" --format=iotdb --sql-dialect=table \
+  --timestamp-precision="$PRECISION" --file="$DATA_FILE"
 
 # 2. Load data into IoTDB table model
 ./bin/tsbs_load_iotdb --host=127.0.0.1 --port=6667 --db-name=benchmark \
-  --sql-dialect=table --workers=4 --batch-size=10000 --file=/tmp/iotdb_table_devops_data
+  --sql-dialect=table --timestamp-precision="$PRECISION" \
+  --workers=4 --batch-size=10000 --file="$DATA_FILE"
 
 # 3. Generate queries for table model
 ./bin/tsbs_generate_queries --use-case=devops --seed=123 --scale=100 \
   --timestamp-start="2016-01-01T00:00:00Z" --timestamp-end="2016-01-04T00:00:00Z" \
   --queries=100 --query-type=single-groupby-1-1-1 --format=iotdb \
-  --sql-dialect=table --file=/tmp/iotdb_table_query
+  --sql-dialect=table --timestamp-precision="$PRECISION" --file="$QUERY_FILE"
 
 # 4. Run queries against IoTDB table model
 ./bin/tsbs_run_queries_iotdb --host=127.0.0.1 --port=6667 --db-name=benchmark \
-  --sql-dialect=table --workers=4 --file=/tmp/iotdb_table_query
+  --sql-dialect=table --timestamp-precision="$PRECISION" \
+  --workers=4 --file="$QUERY_FILE"
 
 # Or run the full-cycle helper script:
-./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops
-./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops --timestamp-precision "$PRECISION"
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot --timestamp-precision "$PRECISION"
 ```
 
-For the individual shell scripts, set `SQL_DIALECT=table` for data generation,
-loading, query generation and execution. With `FORMATS=iotdb`,
-`scripts/generate_data.sh` creates `iotdb_table-data.gz` for table runs and
-`iotdb-data.gz` for tree runs. `scripts/load/load_iotdb.sh` selects the
-corresponding file unless `DATA_FILE` or `DATA_FILE_NAME` overrides it.
+For the individual shell scripts, set `SQL_DIALECT=table` and
+`TIMESTAMP_PRECISION=ms`, `us` or `ns` for every step. With `FORMATS=iotdb`, the
+generators include the precision in the table filenames, for example
+`iotdb_table_us-data.gz` and `iotdb_table_us-last-loc-queries.gz`. The load and
+query scripts select files for that precision. The tree filenames stay
+unchanged. The Python helper `scripts/generate_run_script.py` accepts
+`--sql-dialect table --timestamp-precision us` as well.
