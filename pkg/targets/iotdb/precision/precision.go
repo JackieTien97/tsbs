@@ -23,6 +23,9 @@ func AddFlag(fs *pflag.FlagSet, prefix string) {
 }
 
 func Parse(value, dialect string) (Unit, error) {
+	if dialect == "" {
+		dialect = "table"
+	}
 	switch unit := Unit(strings.ToLower(value)); unit {
 	case "", Milliseconds:
 		return Milliseconds, nil

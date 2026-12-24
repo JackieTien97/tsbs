@@ -53,7 +53,7 @@ cat /tmp/queries/timescaledb-single-groupby-5-1-12-queries.gz | gunzip | tsbs_ru
 import argparse
 import os
 
-def get_load_str(load_dir, label, batch_size, workers, hostname, sql_dialect='tree', timestamp_precision='ms'):
+def get_load_str(load_dir, label, batch_size, workers, hostname, sql_dialect='table', timestamp_precision='ms'):
     '''Writes a script line corresponding to loading data into a database'''
     logfilename = 'load_{}_{}_{}.out'.format(label, workers, batch_size)
     prefix = 'NUM_WORKERS={} BATCH_SIZE={} BULK_DATA_DIR={} DATABASE_HOST={}'.format(workers, batch_size, load_dir, hostname)
@@ -71,7 +71,7 @@ def get_load_str(load_dir, label, batch_size, workers, hostname, sql_dialect='tr
         return prefix + ' SQL_DIALECT={} TIMESTAMP_PRECISION={} '.format(sql_dialect, timestamp_precision) + suffix
 
 
-def get_query_str(queryfile, label, workers, limit, hostname, extra_query_args, sql_dialect='tree', timestamp_precision='ms'):
+def get_query_str(queryfile, label, workers, limit, hostname, extra_query_args, sql_dialect='table', timestamp_precision='ms'):
     '''Writes a script line corresponding to executing a query on a database'''
     limit_arg = '--max-queries={}'.format(limit) if limit is not None else ''
     output_file = 'query_{}_{}'.format(label, queryfile.split('/')[-1]).split('.')[0]
@@ -91,7 +91,7 @@ def get_query_str(queryfile, label, workers, limit, hostname, extra_query_args, 
     return 'cat {} | gunzip | tsbs_run_queries_{} --workers={} {} {} {} | tee {}.out'.format(
         queryfile, benchmarker, workers, limit_arg, extra_args, extra_query_args, output_file)
 
-def load_queries_file_names(filename, label, query_dir, sql_dialect='tree', timestamp_precision='ms'):
+def load_queries_file_names(filename, label, query_dir, sql_dialect='table', timestamp_precision='ms'):
     '''Gets the list of files containing benchmark queries'''
 
     l = list()
@@ -108,7 +108,7 @@ def load_queries_file_names(filename, label, query_dir, sql_dialect='tree', time
 
     return l
 
-def generate_run_file(queries_file, query_dir, load_dir, db_name, batch_size, limit, workers, hostname, extra_query_args, sql_dialect='tree', timestamp_precision='ms'):
+def generate_run_file(queries_file, query_dir, load_dir, db_name, batch_size, limit, workers, hostname, extra_query_args, sql_dialect='table', timestamp_precision='ms'):
     '''Writes a bash script file to run load/query tests'''
 
     print('#!/bin/bash')
@@ -156,8 +156,8 @@ if __name__ == "__main__":
     parser.add_argument('-w', dest='workers', default=4, type=int,
         help='Number of workers to use for inserts and queries')
     parser.add_argument('-sql_dialect', '--sql_dialect', '--sql-dialect', dest='sql_dialect',
-        default='tree', choices=['tree', 'table'], type=str,
-        help='SQL dialect for IoTDB (tree or table)')
+        default='table', choices=['tree', 'table'], type=str.lower,
+        help='SQL dialect for IoTDB (tree or table, default: table)')
 
     parser.add_argument('-timestamp_precision', '--timestamp_precision', '--timestamp-precision',
         default='ms', choices=['ms', 'us', 'ns'], type=str.lower,

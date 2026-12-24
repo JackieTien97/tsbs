@@ -22,6 +22,7 @@ func TestPrecisionOptions(t *testing.T) {
 		tick     time.Duration
 	}{
 		{"", "", Milliseconds, time.Millisecond},
+		{"us", "", Microseconds, time.Microsecond},
 		{"ms", "tree", Milliseconds, time.Millisecond},
 		{"ms", "table", Milliseconds, time.Millisecond},
 		{"us", "table", Microseconds, time.Microsecond},

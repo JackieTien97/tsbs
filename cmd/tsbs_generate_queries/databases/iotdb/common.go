@@ -18,14 +18,15 @@ const iotdbTimeFmt = "2006-01-02 15:04:05"
 type BaseGenerator struct {
 	BasicPath           string // e.g. "root.sg" is basic path of "root.sg.device". default : "root"
 	BasicPathLevel      int32  // e.g. 0 for "root", 1 for "root.device"
-	SqlDialect          string // "tree" (default) or "table"
+	SqlDialect          string // "table" (default) or "tree"
 	TimestampPrecision  precision.Unit
 	SameWithTimescaleDB bool // when true, keep exact TimescaleDB result ordering in table-model SQL
 }
 
 // IsTableModel returns true when generating queries for IoTDB's relational table model.
+// An empty SqlDialect defaults to "table".
 func (g *BaseGenerator) IsTableModel() bool {
-	return strings.EqualFold(g.SqlDialect, "table")
+	return g.SqlDialect == "" || strings.EqualFold(g.SqlDialect, "table")
 }
 
 // ceilTableBound rounds t up to the next discrete tick in UTC so that >= start

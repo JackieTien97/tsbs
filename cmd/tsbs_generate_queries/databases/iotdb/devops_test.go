@@ -146,7 +146,7 @@ func TestGroupByTime(t *testing.T) {
 	rand.Seed(123) // Setting seed for testing purposes.
 	start := time.Unix(0, 0)
 	end := start.Add(time.Hour)
-	base := BaseGenerator{BasicPath: "root", BasicPathLevel: 0}
+	base := BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"}
 	queryGenerator, err := base.NewDevops(start, end, 10)
 	require.NoError(t, err, "Error while creating devops generator")
 	dp := queryGenerator.(*Devops)
@@ -181,7 +181,7 @@ func TestGroupByTimeAndPrimaryTag(t *testing.T) {
 		{
 			description:        "1 metric with storage group 'root.sg'",
 			numMetrics:         1,
-			baseGenerator:      BaseGenerator{BasicPath: "root.sg", BasicPathLevel: 1},
+			baseGenerator:      BaseGenerator{BasicPath: "root.sg", BasicPathLevel: 1, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB mean of 1 metrics, all hosts, random 12h0m0s by 1h",
 			expectedHumanDesc:  "IoTDB mean of 1 metrics, all hosts, random 12h0m0s by 1h: 1970-01-01T00:16:22Z",
 			expectedSQLQuery:   "SELECT AVG(usage_user) FROM root.sg.cpu.* GROUP BY ([1970-01-01 00:16:22, 1970-01-01 12:16:22), 1h)",
@@ -189,7 +189,7 @@ func TestGroupByTimeAndPrimaryTag(t *testing.T) {
 		{
 			description:        "5 metric with storage group 'root'",
 			numMetrics:         5,
-			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0},
+			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB mean of 5 metrics, all hosts, random 12h0m0s by 1h",
 			expectedHumanDesc:  "IoTDB mean of 5 metrics, all hosts, random 12h0m0s by 1h: 1970-01-01T00:16:22Z",
 			expectedSQLQuery:   "SELECT AVG(usage_user), AVG(usage_system), AVG(usage_idle), AVG(usage_nice), AVG(usage_iowait) FROM root.cpu.* GROUP BY ([1970-01-01 00:16:22, 1970-01-01 12:16:22), 1h)",
@@ -220,7 +220,7 @@ func TestGroupByTimeAndPrimaryTag(t *testing.T) {
 
 func TestLastPointPerHost(t *testing.T) {
 	rand.Seed(123) // Setting seed for testing purposes.
-	base := BaseGenerator{BasicPath: "root.sg", BasicPathLevel: 1}
+	base := BaseGenerator{BasicPath: "root.sg", BasicPathLevel: 1, SqlDialect: "tree"}
 	queryGenerator, err := base.NewDevops(time.Now(), time.Now(), 10)
 	require.NoError(t, err, "Error while creating devops generator")
 	dp := queryGenerator.(*Devops)
@@ -249,7 +249,7 @@ func TestMaxAllCPU(t *testing.T) {
 		{
 			description:        "1 host with storage group 'root'",
 			nHosts:             1,
-			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0},
+			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB max of all CPU metrics, random    1 hosts, random 8h0m0s by 1h",
 			expectedHumanDesc:  "IoTDB max of all CPU metrics, random    1 hosts, random 8h0m0s by 1h: 1970-01-01T02:16:22Z",
 			expectedSQLQuery: "SELECT MAX_VALUE(usage_user), MAX_VALUE(usage_system), MAX_VALUE(usage_idle), " +
@@ -260,7 +260,7 @@ func TestMaxAllCPU(t *testing.T) {
 		{
 			description:        "3 hosts with storage group 'root'",
 			nHosts:             3,
-			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0},
+			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB max of all CPU metrics, random    3 hosts, random 8h0m0s by 1h",
 			expectedHumanDesc:  "IoTDB max of all CPU metrics, random    3 hosts, random 8h0m0s by 1h: 1970-01-01T02:16:22Z",
 			expectedSQLQuery: "SELECT MAX_VALUE(usage_user), MAX_VALUE(usage_system), MAX_VALUE(usage_idle), " +
@@ -294,7 +294,7 @@ func TestMaxAllCPU(t *testing.T) {
 
 func TestGroupByOrderByLimit(t *testing.T) {
 	rand.Seed(123) // Setting seed for testing purposes.
-	base := BaseGenerator{BasicPath: "root", BasicPathLevel: 0}
+	base := BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"}
 	start := time.Unix(0, 0)
 	end := start.Add(2 * time.Hour)
 	queryGenerator, err := base.NewDevops(start, end, 10)
@@ -325,7 +325,7 @@ func TestHighCPUForHosts(t *testing.T) {
 		{
 			description:        "ALL host with storage group 'root'",
 			nHosts:             0,
-			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0},
+			baseGenerator:      BaseGenerator{BasicPath: "root", BasicPathLevel: 0, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB CPU over threshold, all hosts",
 			expectedHumanDesc:  "IoTDB CPU over threshold, all hosts: 1970-01-01T00:16:22Z",
 			expectedSQLQuery:   "SELECT * FROM root.cpu.* WHERE usage_user > 90 AND time >= 1970-01-01 00:16:22 AND time < 1970-01-01 12:16:22 ALIGN BY DEVICE",
@@ -333,7 +333,7 @@ func TestHighCPUForHosts(t *testing.T) {
 		{
 			description:        "1 host with storage group 'root.sg.abc'",
 			nHosts:             1,
-			baseGenerator:      BaseGenerator{BasicPath: "root.sg.abc", BasicPathLevel: 2},
+			baseGenerator:      BaseGenerator{BasicPath: "root.sg.abc", BasicPathLevel: 2, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB CPU over threshold, 1 host(s)",
 			expectedHumanDesc:  "IoTDB CPU over threshold, 1 host(s): 1970-01-01T00:16:22Z",
 			expectedSQLQuery:   "SELECT * FROM root.sg.abc.cpu.host_9 WHERE usage_user > 90 AND time >= 1970-01-01 00:16:22 AND time < 1970-01-01 12:16:22 ALIGN BY DEVICE",
@@ -341,7 +341,7 @@ func TestHighCPUForHosts(t *testing.T) {
 		{
 			description:        "5 host2 with storage group 'root.ln'",
 			nHosts:             5,
-			baseGenerator:      BaseGenerator{BasicPath: "root.ln", BasicPathLevel: 1},
+			baseGenerator:      BaseGenerator{BasicPath: "root.ln", BasicPathLevel: 1, SqlDialect: "tree"},
 			expectedHumanLabel: "IoTDB CPU over threshold, 5 host(s)",
 			expectedHumanDesc:  "IoTDB CPU over threshold, 5 host(s): 1970-01-01T00:16:22Z",
 			expectedSQLQuery:   "SELECT * FROM root.ln.cpu.host_9, root.ln.cpu.host_3, root.ln.cpu.host_5, root.ln.cpu.host_1, root.ln.cpu.host_7 WHERE usage_user > 90 AND time >= 1970-01-01 00:16:22 AND time < 1970-01-01 12:16:22 ALIGN BY DEVICE",
