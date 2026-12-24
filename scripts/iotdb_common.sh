@@ -2,7 +2,7 @@
 
 # Shared by the IoTDB scripts so that file selection and client options agree.
 configure_iotdb() {
-    SQL_DIALECT=$(printf '%s' "${SQL_DIALECT:-tree}" | tr '[:upper:]' '[:lower:]')
+    SQL_DIALECT=$(printf '%s' "${SQL_DIALECT:-table}" | tr '[:upper:]' '[:lower:]')
     TIMESTAMP_PRECISION=$(printf '%s' "${TIMESTAMP_PRECISION:-ms}" | tr '[:upper:]' '[:lower:]')
     case "${SQL_DIALECT}/${TIMESTAMP_PRECISION}" in
         tree/ms) IOTDB_FILE_PREFIX=iotdb ;;

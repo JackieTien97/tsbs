@@ -54,7 +54,7 @@ func init() {
 	pflag.Bool("single-database", false, "Whether to use single database")
 	pflag.Bool("aligned-timeseries", false, "Whether to use aligned time series")
 	pflag.Uint("session-pool-size", 0, "Session pool size")
-	pflag.String("sql-dialect", "tree", "IoTDB SQL dialect: 'tree' or 'table'")
+	pflag.String("sql-dialect", iotdb.SqlDialectTable, "IoTDB SQL dialect: 'tree' or 'table'")
 	precision.AddFlag(pflag.CommandLine, "")
 	pflag.Int64("timeout", 0, "Query timeout in millisecond. Use 0 for no timeout.")
 
@@ -82,7 +82,7 @@ func init() {
 	timeoutInMs = viper.GetInt64("timeout")
 	sqlDialect = strings.ToLower(viper.GetString("sql-dialect"))
 	if sqlDialect == "" {
-		sqlDialect = iotdb.SqlDialectTree
+		sqlDialect = iotdb.SqlDialectTable
 	}
 	if sqlDialect != iotdb.SqlDialectTree && sqlDialect != iotdb.SqlDialectTable {
 		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))

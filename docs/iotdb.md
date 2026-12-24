@@ -16,14 +16,14 @@ and additional flags available for the query runner (`tsbs_run_queries_iotdb`).
 Use the same `--sql-dialect` and `--timestamp-precision` values for
 `tsbs_generate_data`, `tsbs_load_iotdb`, `tsbs_generate_queries`, and
 `tsbs_run_queries_iotdb`. All four commands also accept `--sql_dialect` and
-`--timestamp_precision`. The defaults are `tree` and `ms`.
+`--timestamp_precision`. The defaults are `table` and `ms`.
 
 | Dialect | Timestamp unit in the data file and on the server | Example for 2023-03-01 00:00:00 UTC |
 |---|---|---|
-| `tree` (default) | Milliseconds (`ms`) | `1677628800000` |
-| `table` | Milliseconds (`ms`, default) | `1677628800000` |
+| `table` (default) | Milliseconds (`ms`, default) | `1677628800000` |
 | `table` | Microseconds (`us`) | `1677628800000000` |
 | `table` | Nanoseconds (`ns`) | `1677628800000000000` |
+| `tree` | Milliseconds (`ms`) | `1677628800000` |
 
 Both formats use two types of pseudo-CSV rows. The loader passes the integer
 timestamp to IoTDB in the unit shown above.
@@ -130,9 +130,9 @@ The password for user connecting to IoTDB.
 
 Used to accelerate the query performance of `single-groupby-1-1-1` (tree model only).
 
-#### `-sql-dialect` (type: `string`, default: `tree`)
+#### `-sql-dialect` (type: `string`, default: `table`)
 
-Selects the IoTDB SQL dialect: `tree` (default, fully backwards compatible with existing tree model benchmarks) or `table` (IoTDB relational table model using `iotdb-client-go/v2`). Both `--sql-dialect` and `--sql_dialect` are accepted.
+Selects the IoTDB SQL dialect: `table` (default, IoTDB relational table model using `iotdb-client-go/v2`) or `tree` (legacy tree model benchmarks). Both `--sql-dialect` and `--sql_dialect` are accepted.
 
 #### `-timeout` (type: `int64`, default: `0`)
 
@@ -140,14 +140,15 @@ Query timeout in milliseconds. Use `0` for no timeout.
 
 ---
 
-## Table Model Support (`--sql-dialect table`)
+## Table Model Support (default, `--sql-dialect table`)
 
 ### Timestamp precision
 
-For a default IoTDB installation, use `--sql-dialect=table` and omit
-`--timestamp-precision`. For a microsecond or nanosecond instance, also pass
-`--timestamp-precision=us` or `--timestamp-precision=ns` to all four commands.
-Tree benchmarks continue to use milliseconds.
+For a default IoTDB installation, omit `--sql-dialect` (defaults to `table`)
+and `--timestamp-precision` (defaults to `ms`). For a microsecond or nanosecond
+instance, pass `--timestamp-precision=us` or `--timestamp-precision=ns` to all
+four commands. Tree benchmarks require `--sql-dialect=tree` and continue to use
+milliseconds.
 
 The flag selects the client's timestamp unit. It must match the server's
 `timestamp_precision`, which IoTDB fixes at first startup. The table loader
@@ -239,15 +240,22 @@ QUERY_FILE="iotdb_table_${PRECISION}_query"
   --sql-dialect=table --timestamp-precision="$PRECISION" \
   --workers=4 --file="$QUERY_FILE"
 
-# Or run the full-cycle helper script:
-./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops --timestamp-precision "$PRECISION"
-./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot --timestamp-precision "$PRECISION"
+# Or run the full-cycle helper script (defaults to table model):
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -use_case devops --timestamp-precision "$PRECISION"
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -use_case iot --timestamp-precision "$PRECISION"
+# Pass -sql_dialect tree to run the tree model instead:
+./scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh -sql_dialect tree -use_case cpu-only
 ```
 
-For the individual shell scripts, set `SQL_DIALECT=table` and
-`TIMESTAMP_PRECISION=ms`, `us` or `ns` for every step. With `FORMATS=iotdb`, the
-generators include the precision in the table filenames, for example
-`iotdb_table_us-data.gz` and `iotdb_table_us-last-loc-queries.gz`. The load and
-query scripts select files for that precision. The tree filenames stay
-unchanged. The Python helper `scripts/generate_run_script.py` accepts
-`--sql-dialect table --timestamp-precision us` as well.
+All IoTDB helper scripts (`scripts/generate_data.sh`,
+`scripts/generate_queries.sh`, `scripts/load/load_iotdb.sh`,
+`scripts/run_queries/run_queries_iotdb.sh`,
+`scripts/full_cycle_minitest/full_cycle_minitest_iotdb.sh`, and
+`scripts/generate_run_script.py`) default to `table` (`SQL_DIALECT=table` /
+`--sql-dialect table`) and `TIMESTAMP_PRECISION=ms`. To select a higher
+precision, set `TIMESTAMP_PRECISION=us` or `ns` for every step; to run the tree
+model via the scripts, explicitly pass `SQL_DIALECT=tree` or
+`--sql-dialect tree`. With `FORMATS=iotdb`, the generators include the precision
+in the table filenames, for example `iotdb_table_ms-data.gz` and
+`iotdb_table_us-last-loc-queries.gz`. The load and query scripts select files
+for that precision, while tree filenames (`iotdb-data.gz`, etc.) stay unchanged.

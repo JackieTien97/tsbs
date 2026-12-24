@@ -4,11 +4,11 @@
 # - 2) data loading/insertion
 # - 3) query execution
 #
-# Usage:
-#   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case cpu-only
-#   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case devops
-#   ./full_cycle_minitest_iotdb.sh -sql_dialect table -use_case iot --timestamp-precision us
-#   ./full_cycle_minitest_iotdb.sh -sql_dialect tree  -use_case cpu-only
+# Usage (defaults to table model):
+#   ./full_cycle_minitest_iotdb.sh -use_case cpu-only
+#   ./full_cycle_minitest_iotdb.sh -use_case devops
+#   ./full_cycle_minitest_iotdb.sh -use_case iot --timestamp-precision us
+#   ./full_cycle_minitest_iotdb.sh -sql_dialect tree -use_case cpu-only
 
 set -euo pipefail
 

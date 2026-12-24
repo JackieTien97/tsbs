@@ -36,7 +36,7 @@ func (t *iotdbTarget) TargetSpecificFlags(flagPrefix string, flagSet *pflag.Flag
 	flagSet.Int(flagPrefix+"channel-capacity", 0, "Capacity of channel")
 	flagSet.Bool(flagPrefix+"flow-control", true, "Flow Control")
 	flagSet.Int(flagPrefix+"tablet-size", 20, "Tablet Size")
-	flagSet.String(flagPrefix+"sql-dialect", "tree", "IoTDB SQL dialect: 'tree' or 'table'")
+	flagSet.String(flagPrefix+"sql-dialect", SqlDialectTable, "IoTDB SQL dialect: 'tree' or 'table'")
 	precision.AddFlag(flagSet, flagPrefix)
 }
 

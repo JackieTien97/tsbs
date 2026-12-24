@@ -80,7 +80,7 @@ func init() {
 	password := viper.GetString("password")
 	sqlDialect = strings.ToLower(viper.GetString("sql-dialect"))
 	if sqlDialect == "" {
-		sqlDialect = iotdb.SqlDialectTree
+		sqlDialect = iotdb.SqlDialectTable
 	}
 	if sqlDialect != iotdb.SqlDialectTree && sqlDialect != iotdb.SqlDialectTable {
 		panic(fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", sqlDialect))

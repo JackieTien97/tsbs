@@ -122,7 +122,7 @@ type BaseConfig struct {
 func (c *BaseConfig) AddToFlagSet(fs *pflag.FlagSet) {
 	fs.String("format", "", fmt.Sprintf("Format to generate. (choices: %s)", strings.Join(constants.SupportedFormats(), ", ")))
 	fs.String("use-case", "", fmt.Sprintf("Use case to generate."))
-	fs.String("sql-dialect", "tree", "IoTDB only: 'tree' or 'table'")
+	fs.String("sql-dialect", "table", "IoTDB only: 'tree' or 'table'")
 	precision.AddFlag(fs, "")
 
 	fs.Uint64("scale", 1, "Scaling value specific to use case (e.g., devices in 'devops').")
@@ -156,6 +156,9 @@ func (c *BaseConfig) Validate() error {
 		return fmt.Errorf("invalid sql-dialect %q: must be 'tree' or 'table'", c.SqlDialect)
 	}
 	if c.Format == constants.FormatIoTDB {
+		if c.SqlDialect == "" {
+			c.SqlDialect = "table"
+		}
 		unit, err := precision.Parse(string(c.TimestampPrecision), c.SqlDialect)
 		if err != nil {
 			return err

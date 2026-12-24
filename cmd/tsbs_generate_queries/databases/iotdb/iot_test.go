@@ -19,11 +19,12 @@ func TestNewIoTRequiresTableDialect(t *testing.T) {
 	require.Error(t, err)
 
 	defaultGen := BaseGenerator{BasicPath: "root", BasicPathLevel: 0}
-	_, err = defaultGen.NewIoT(start, end, 10)
-	require.Error(t, err)
+	qg, err := defaultGen.NewIoT(start, end, 10)
+	require.NoError(t, err)
+	require.NotNil(t, qg)
 
 	tableGen := BaseGenerator{SqlDialect: "table"}
-	qg, err := tableGen.NewIoT(start, end, 10)
+	qg, err = tableGen.NewIoT(start, end, 10)
 	require.NoError(t, err)
 	require.NotNil(t, qg)
 }

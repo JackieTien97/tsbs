@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	v2client "github.com/apache/iotdb-client-go/v2/client"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 )
 
@@ -96,4 +97,12 @@ func TestParseTableFieldValue(t *testing.T) {
 	v, err = ParseTableFieldValue(v2client.INT32, "7")
 	require.NoError(t, err)
 	require.Equal(t, int32(7), v)
+}
+
+func TestTargetSpecificFlagsDefaultSqlDialect(t *testing.T) {
+	fs := pflag.NewFlagSet("iotdb", pflag.ContinueOnError)
+	NewTarget().TargetSpecificFlags("", fs)
+	dialect, err := fs.GetString("sql-dialect")
+	require.NoError(t, err)
+	require.Equal(t, SqlDialectTable, dialect)
 }
