@@ -212,15 +212,15 @@ func (i *IoT) DailyTruckActivity(qi query.Query) {
 	if i.SameWithTimescaleDB {
 		orderBy = "\nORDER BY day"
 	}
-	sql := fmt.Sprintf(`SELECT fleet, model, day, sum(ten_mins_per_day) / 144 AS daily_activity
+	sql := fmt.Sprintf(`SELECT fleet, model, DATE_BIN(24h, ten_minutes) AS day, sum(ten_mins_per_day) / 144 AS daily_activity
 FROM (
-SELECT DATE_BIN(24h, time) AS day, DATE_BIN(10m, time) AS ten_minutes, name, fleet, model, count(*) AS ten_mins_per_day
+SELECT DATE_BIN(10m, time) AS ten_minutes, name, fleet, model, count(*) AS ten_mins_per_day
 FROM diagnostics
 WHERE name IS NOT NULL
-GROUP BY 1, 2, name, fleet, model
+GROUP BY 1, name, fleet, model
 HAVING avg(status) < 1
 )
-GROUP BY fleet, model, day%s`, orderBy)
+GROUP BY 1, 2, 3%s`, orderBy)
 
 	humanLabel := "IoTDB daily truck activity per fleet per model"
 	humanDesc := humanLabel
